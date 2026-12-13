@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+base="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+keys="$base/.handoff-private"
+client="$base/handoff/ssh-mifi"
+if [ ! -r "$keys/management" ] || [ ! -r "$keys/known_hosts" ]; then
+	echo 'Extract the encrypted handoff archive first. See handoff/README.md.' >&2
+	exit 1
+fi
+expected="$(cat "$keys/remote-host")"
+case "$expected" in
+	*.srv.us) case "$expected" in *[!a-z0-9.-]*) exit 2 ;; esac ;;
+	*) echo 'Missing or invalid remote-host file' >&2; exit 2 ;;
+esac
+
+# Preflight over the hotspot, before changing the public tunnel.
+"$client" --local '
+	set -e
+	test "$(uci -q get dropbear.main.PasswordAuth)" = off
+	test "$(uci -q get dropbear.main.RootPasswordAuth)" = off
+	test -s /etc/dropbear/authorized_keys
+	test -s /etc/foodshop/tunnel.key
+	ip -4 route get "$(cat /etc/foodshop/tunnel-host)" | grep -q " dev wwan"
+	grep -Eq " (00000000|0100007F):0016 .* 0A " /proc/net/tcp
+'
+"$client" --local 'umask 077; cat > /tmp/foodshop-tunnel.staged' < "$base/openwrt/foodshop-tunnel"
+"$client" --local "EXPECTED_REMOTE=$expected sh -s" <<'REMOTE'
+set -eu
+marker=/etc/foodshop/remote-ssh.enabled
+current=/usr/libexec/foodshop-tunnel
+staged=/tmp/foodshop-tunnel.staged
+backup=/tmp/foodshop-tunnel.before-remote
+old_marker=0
+[ ! -f "$marker" ] || old_marker=1
+sh -n "$staged"
+cp -p "$current" "$backup"
+success=0
+finish() {
+	if [ "$success" != 1 ]; then
+		cp -p "$backup" "$current"
+		[ "$old_marker" = 1 ] || rm -f "$marker"
+		/etc/init.d/foodshop restart || true
+		echo 'Remote SSH did not confirm. Restored the previous tunnel settings.' >&2
+	fi
+	rm -f "$staged" "$backup"
+}
+trap finish EXIT
+install_code=/usr/libexec/.foodshop-tunnel.new
+cp "$staged" "$install_code"
+chmod 0755 "$install_code"
+mv "$install_code" "$current"
+touch "$marker"
+nonce="enable-remote-ssh-$$-$(date +%s)"
+logger -t foodshop-handoff "$nonce"
+/etc/init.d/foodshop restart
+for check in $(seq 1 24); do
+	if logread | sed -n "/$nonce/,$p" | grep -Fq "2: https://$EXPECTED_REMOTE/"; then
+		success=1
+		printf 'Remote SSH announced at %s\n' "$EXPECTED_REMOTE"
+		exit 0
+	fi
+	sleep 1
+done
+exit 1
+REMOTE
+printf 'Back on your regular internet connection, test with: %s true\n' "$client"

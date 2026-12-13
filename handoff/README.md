@@ -20,8 +20,12 @@ the public URL in `.handoff-private/public-url`. The ordering app runs on the
 MiFi and the fixed demo URL depends on its existing tunnel identity.
 
 Join the maintenance hotspot and use `handoff/ssh-mifi --local` to diagnose
-the device at `192.168.77.1`. If the maintainer has enabled remote SSH and the
-archive contains `remote-host`, use `handoff/ssh-mifi` over the internet.
+the device at `192.168.77.1`. To enable remote SSH, join the maintenance hotspot and run
+`./handoff/enable-remote-ssh` from the repository root. It uses the existing
+router key and leaves the ordering hostname unchanged. It restarts the
+ordering service and restores the previous tunnel configuration if the
+management hostname is not announced. Switch back to your regular network
+and run `./handoff/ssh-mifi true` to test the remote login.
 That path needs OpenSSH and an OpenSSL command with `-verify_hostname`
 support. TLS and the MiFi SSH host key are both verified. These keys are for
 this demo device. Keep the decrypted directory out of Git.
