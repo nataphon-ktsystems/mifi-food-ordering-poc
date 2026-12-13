@@ -55,7 +55,8 @@ nonce="enable-remote-ssh-$$-$(date +%s)"
 logger -t foodshop-handoff "$nonce"
 /etc/init.d/foodshop restart
 for check in $(seq 1 24); do
-	if logread | sed -n "/$nonce/,$p" | grep -Fq "2: https://$EXPECTED_REMOTE/"; then
+	if logread | awk -v marker="$nonce" 'index($0, marker) { seen=1 } seen' |
+		grep -Fq "2: https://$EXPECTED_REMOTE/"; then
 		success=1
 		printf 'Remote SSH announced at %s\n' "$EXPECTED_REMOTE"
 		exit 0
