@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd /etc/foodshop
+export HOME=/etc/foodshop
+# Pin the provider SSH key in this service's known_hosts file.
+provider="$(cat tunnel-host)"
+set -- -R 1:127.0.0.1:8080
+if [ -f /etc/foodshop/remote-ssh.enabled ]; then
+	set -- "$@" -R 2:127.0.0.1:22
+fi
+exec /usr/bin/ssh -T -K 5 -i /etc/foodshop/tunnel.key "$@" nomatch@"$provider"

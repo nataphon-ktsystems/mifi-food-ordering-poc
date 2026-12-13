@@ -1,0 +1,44 @@
+#!/bin/sh
+
+brightness() {
+	local led="/sys/class/leds/$1/brightness"
+	[ -w "$led" ] || return 0
+	[ "$(cat "$led")" = "$2" ] || printf '%s\n' "$2" > "$led"
+}
+
+for name in green:wan red:wan green:wlan-2 green:charging red:charging; do
+	trigger="/sys/class/leds/$name/trigger"
+	[ ! -w "$trigger" ] || printf 'none\n' > "$trigger"
+done
+
+phase=0
+while :; do
+	if ip -4 route show default | grep -q ' dev wwan[0-9]'; then
+		brightness green:wan 1
+		brightness red:wan 0
+	else
+		brightness green:wan 0
+		brightness red:wan 1
+	fi
+	if iw dev | grep -q 'type AP$'; then
+		brightness green:wlan-2 1
+	else
+		brightness green:wlan-2 0
+	fi
+
+	battery=/sys/class/power_supply/pm8916-bms-vm
+	green=0 red=0
+	status="$(cat "$battery/status" 2>/dev/null)"
+	case "$status" in
+		Charging) green=$phase ;;
+		Full) green=1 ;;
+		Discharging)
+			voltage="$(cat "$battery/voltage_now" 2>/dev/null)"
+			[ "${voltage:-0}" -gt 0 ] && [ "$voltage" -le 3500000 ] && red=1
+			;;
+	esac
+	brightness green:charging "$green"
+	brightness red:charging "$red"
+	phase=$((1 - phase))
+	sleep 1
+done

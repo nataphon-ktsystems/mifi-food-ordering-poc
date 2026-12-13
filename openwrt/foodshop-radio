@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+
+START=19
+
+start() {
+	fw=/etc/foodshop/radio-firmware
+	[ -s "$fw/mba.mbn" ] && [ -s "$fw/wcnss.mdt" ] || return 1
+	printf '%s\n' "$fw" > /sys/module/firmware_class/parameters/path
+	for radio in /sys/class/remoteproc/*; do
+		[ -w "$radio/state" ] || continue
+		[ "$(cat "$radio/state")" = offline ] || continue
+		printf 'start\n' > "$radio/state" || logger -t foodshop-radio "Could not start $(cat "$radio/name")"
+	done
+}

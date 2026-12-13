@@ -1,0 +1,7 @@
+/foodshop
+/foodshop-linux
+/.handoff-private/
+/admin.hash
+/orders.json
+*.log
+.DS_Store
