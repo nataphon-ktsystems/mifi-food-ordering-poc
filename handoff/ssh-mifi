@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+base="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+keys="$base/.handoff-private"
+case "${1:-}" in
+	--local) shift; target=192.168.77.1 ;;
+	*) target="$(cat "$keys/remote-host")" ;;
+esac
+case "$target" in
+	192.168.77.1)
+		exec ssh -i "$keys/management" -o IdentitiesOnly=yes -o HostKeyAlias=mifi-management -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keys/known_hosts" root@"$target" "$@"
+		;;
+	*.srv.us)
+		case "$target" in *[!a-z0-9.-]*) echo "Invalid remote hostname" >&2; exit 2 ;; esac
+		exec ssh -i "$keys/management" -o IdentitiesOnly=yes -o HostKeyAlias=mifi-management -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keys/known_hosts" \
+			-o 'ProxyCommand=openssl s_client -quiet -connect %h:443 -servername %h -verify_hostname %h -verify_return_error' root@"$target" "$@"
+		;;
+	*) echo "Invalid or missing MiFi hostname" >&2; exit 2 ;;
+esac

@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+for role in /sys/class/usb_role/*/role; do
+	[ -w "$role" ] || continue
+	[ "$(cat "$role")" = host ] && exit 0
+	/etc/init.d/usb-gadget stop || true
+	printf 'host\n' > "$role"
+	for attempt in 1 2 3 4 5; do
+		[ "$(cat "$role")" = host ] && exit 0
+		sleep 1
+	done
+	echo 'USB controller did not enter host mode' >&2
+	exit 1
+done
+echo 'USB role switch is unavailable' >&2
+exit 1
