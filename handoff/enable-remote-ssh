@@ -21,7 +21,8 @@ esac
 	test -s /etc/dropbear/authorized_keys
 	test -s /etc/foodshop/tunnel.key
 	ip -4 route get "$(cat /etc/foodshop/tunnel-host)" | grep -q " dev wwan"
-	grep -Eq " (00000000|0100007F):0016 .* 0A " /proc/net/tcp
+	grep -Eq " (00000000|0100007F):0016 .* 0A " /proc/net/tcp ||
+		grep -Eq " 0{32}:0016 .* 0A " /proc/net/tcp6
 '
 "$client" --local 'umask 077; cat > /tmp/foodshop-tunnel.staged' < "$base/openwrt/foodshop-tunnel"
 "$client" --local "EXPECTED_REMOTE=$expected sh -s" <<'REMOTE'
