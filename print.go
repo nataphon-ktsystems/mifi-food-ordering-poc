@@ -26,13 +26,17 @@ const paperWidth = 384
 
 var wifiQREscape = strings.NewReplacer(`\`, `\\`, `;`, `\;`, `,`, `\,`, `:`, `\:`, `"`, `\"`)
 
-func maintenanceReceipt(ssid, key string) ([]byte, error) {
+func maintenanceReceipt(ssid, key, adminPassword string) ([]byte, error) {
 	payload := "WIFI:T:WPA;S:" + wifiQREscape.Replace(ssid) + ";P:" + wifiQREscape.Replace(key) + ";;"
 	code, err := qrReceipt(payload)
 	if err != nil {
 		return nil, err
 	}
-	label := []byte("\x1b@Maintenance Wi-Fi\nNetwork: " + ssid + "\nPassword: " + key + "\nSSH: 192.168.77.1\n\n")
+	heading := "\x1b@Maintenance Wi-Fi\nNetwork: " + ssid + "\nWi-Fi password: " + key + "\nSSH: 192.168.77.1\n"
+	if adminPassword != "" {
+		heading += "Admin password: " + adminPassword + "\n"
+	}
+	label := []byte(heading + "\n")
 	return append(label, code[2:]...), nil
 }
 
@@ -206,6 +210,10 @@ func (a *App) printLoop() {
 func (a *App) printNext() {
 	path := a.printerPath()
 	a.Lock()
+	if !a.wifiPrintUntil.IsZero() && !time.Now().Before(a.wifiPrintUntil) {
+		a.wifiPrintUntil = time.Time{}
+		a.wifiPrintPassword = ""
+	}
 	if path == "" {
 		a.lastPrint = "Waiting for USB printer"
 		a.Unlock()
@@ -222,7 +230,8 @@ func (a *App) printNext() {
 		}
 	}
 	qr := a.db.QRPending
-	wifi := !qr && a.db.WiFiPending && a.wifiSSID != "" && a.wifiKey != ""
+	wifiUntil, adminPassword := a.wifiPrintUntil, a.wifiPrintPassword
+	wifi := !qr && !wifiUntil.IsZero() && a.wifiSSID != "" && a.wifiKey != ""
 	if !qr && !wifi && index < 0 {
 		a.Unlock()
 		return
@@ -233,7 +242,7 @@ func (a *App) printNext() {
 	if qr {
 		payload, err = customerReceipt(a.publicURL)
 	} else if wifi {
-		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey)
+		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey, adminPassword)
 	} else {
 		payload, err = orderReceipt(order, a.font)
 	}
@@ -282,7 +291,10 @@ func (a *App) printNext() {
 	if qr {
 		a.db.QRPending = false
 	} else if wifi {
-		a.db.WiFiPending = false
+		if a.wifiPrintUntil == wifiUntil {
+			a.wifiPrintUntil = time.Time{}
+			a.wifiPrintPassword = ""
+		}
 	} else if err != nil {
 		a.db.Orders[index].State = "Check printer — incomplete write"
 	} else {
