@@ -1,69 +1,206 @@
-# MiFi food ordering demo
+# MiFi food ordering
 
-The UZ801 v3 runs the menu, admin dashboard, order store and print queue. The
-public HTTPS URL points through an outbound SSH tunnel to the local app.
-Customers enter their table and choose quantities. There is no stock or payment
-system.
+A single MiFi runs the public menu, password-protected admin page, order store,
+and USB print queue. Customers scan the ordering QR, enter their table, and
+choose quantities. The admin sets menu items and prices and can print two slips:
+**Scan to order** for customers and **Maintenance Wi-Fi** for the operator.
+There is no stock tracking or payment flow.
 
-## Build
+The original demo was verified on a custom OpenWrt 25.12.5 build for
+`yiming,uz801-v3` with an ESC/POS printer (`0483:070b`). We tested 4G, both QR
+jobs, Thai receipts, automatic USB host mode after reboot, and remote SSH.
+The batteryless replacement and printer-powered wiring have **not yet been
+qualified**. Batteryless describes the power setup, not the firmware target.
 
-Requires Go. From this directory:
+## Open the student handoff
+
+Use OpenSSL to decrypt the archive from the repository root. The passphrase is
+provided separately by the operator. This example stops if decryption fails
+and removes the temporary plaintext tar on exit.
+
+```sh
+(
+  set -eu
+  umask 077
+  mkdir -p .handoff-private
+  archive="$(mktemp)"
+  trap 'rm -f "$archive"' EXIT
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 310000 -md sha256 \
+    -in handoff/project-secrets.tar.enc -out "$archive"
+  tar -xf "$archive" -C .handoff-private
+  chmod 600 .handoff-private/management
+)
+```
+
+Open the address in `.handoff-private/public-url` and sign in as `admin` with
+`admin-password`. The maintenance slip prints the hotspot name, password, and
+local SSH address. Keep that slip with the operator. The hotspot is for local
+maintenance at `192.168.77.1`; it does not forward client traffic to the SIM.
+
+- On the maintenance Wi-Fi, run `./handoff/ssh-mifi --local`.
+- To enable remote maintenance on a device with matching handoff files, join
+  its hotspot and run `./handoff/enable-remote-ssh`. It restarts the ordering
+  service and restores the previous tunnel settings if the remote SSH
+  endpoint does not appear.
+- Switch back to your regular internet connection and run
+  `./handoff/ssh-mifi true` to verify remote login. The client needs OpenSSH
+  and OpenSSL with `-verify_hostname`. It checks both the public TLS
+  certificate and the MiFi's pinned SSH host key. The public site uses forward
+  1, and remote SSH uses forward 2. [srv.us SSH transport](https://docs.srv.us/non-http.html)
+
+### What is secret?
+
+The demo archive contains **three secrets**. Three further types of secret
+material stay outside it.
+
+| Secret | Where it lives | What it controls |
+| --- | --- | --- |
+| Admin password | Encrypted archive as `admin-password`; the device stores a bcrypt hash | Editing the menu and using admin tools |
+| Maintenance WPA2 password | Encrypted archive as `wifi-key`; also in the device Wi-Fi config | Joining the local maintenance network |
+| Management SSH private key | Encrypted archive as `management`; its public half is authorized on the MiFi | Key-only SSH access |
+| Archive passphrase | Separate from Git and the archive | Decrypting the three handoff secrets |
+| srv.us tunnel private key | Device only at `/etc/foodshop/tunnel.key` unless backed up privately | Ownership of the assigned public menu and remote SSH hostnames |
+| Dropbear SSH host private key(s) | Device only under `/etc/dropbear/` | Proving the device's SSH identity to the client |
+
+The public SSH key, pinned host key, hotspot name, and endpoint names in the
+archive are metadata. The bcrypt hash is sensitive but is derived from the
+admin password; it is not a separate login credential. SIM credentials and
+same-unit radio backups are outside the handoff.
+
+The archive is an OpenSSL `enc` tar using **salted AES-256-CBC**. **PBKDF2 with
+HMAC-SHA-256 and 310,000 iterations** derives the encryption key and IV from
+the passphrase and random salt. The salt is stored with the ciphertext. The
+demo passphrase was generated from 24 random bytes. CBC provides confidentiality
+but does not authenticate the archive; use an authenticated envelope or managed
+secret delivery for a production fleet. Keep `.handoff-private/` out of Git.
+[OpenSSL enc documentation](https://docs.openssl.org/3.5/man1/openssl-enc/)
+
+## Provision a new MiFi
+
+### 1. Identify, back up, and flash
+
+1. Record the actual PCB model/revision, OpenWrt board name if available
+   (`ubus call system board`), storage geometry and printer USB ID. An MSM8916
+   label or a similar case does not distinguish a UZ801 v3 from a UF02 or other
+   variants. Select the image for the exact board and revision. Start with one
+   sample from the intended batch. [MSM8916 board targets and releases](https://github.com/hkfuertes/msm8916-openwrt/releases)
+2. Confirm an independent fastboot or Qualcomm EDL recovery path on that unit
+   before the first write. Record the partition map and take a verified,
+   private backup of the unit's original storage. For the verified UZ801 layout,
+   preserve `fsc`, `fsg`, `modemst1`, `modemst2`, `modem`, `persist`, and `sec`.
+   These can contain unit-specific radio and calibration data. Restore them
+   only to the same unit.
+3. Use the chosen release's board-specific flashing instructions. For an
+   already compatible partition layout, use the documented update path that
+   preserves the table, bootloader and radio data. For an OEM layout that
+   requires migration, review the flasher against the unit's actual geometry
+   before allowing any partition-table writes. Pin the release and record
+   image SHA-256 hashes. Treat the old battery model's custom boot image and
+   full-device dumps as specific to that hardware.
+4. Allow the firmware to initialize writable storage on first boot. Verify
+   USB Ethernet or a local console, SSH, Wi-Fi, SIM registration, and the 4G
+   default route before installing Foodshop. If a reset or flash tool reports
+   success, verify the intended write or erase by reading it back. A firmware
+   write alone does not install the ordering app or prove that the printer
+   power and USB roles work.
+
+The original demo needed its radio firmware re-extracted from its own modem
+and persist partitions. `openwrt/foodshop-radio` is an optional recovery helper
+that loads those files from `/etc/foodshop/radio-firmware`. Use the verified
+stock boot path for the new unit when it works. Never copy the old unit's
+radio files to make a new unit boot.
+
+### 2. Build and install
+
+From the repository root with the Go version in `go.mod`:
 
 ```sh
 go test -buildvcs=false ./...
+go vet -buildvcs=false ./...
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -buildvcs=false -trimpath -o foodshop .
 ```
 
-Install the binary at `/usr/bin/foodshop`, the scripts from `openwrt/` at
-`/etc/init.d/foodshop` and `/usr/libexec/`, and the Thai font at
-`/etc/foodshop/Thai.ttf`. Create `/etc/foodshop/admin.hash` by piping a new
-password into `foodshop hash`. Sign in as `admin`. Keep the data directory
-and its private files readable only by root. The bundled Sarabun font is
-licensed under the [SIL Open Font License](assets/Sarabun-OFL.txt).
+Confirm the new unit runs AArch64 Linux before using that binary. Copy the
+files individually over SSH or unpack into a staging directory and copy them
+into place. Preserve the router's existing directory ownership and modes.
 
-For srv.us, store the SSH endpoint in `/etc/foodshop/tunnel-host`, pin its
-verified host key in the Dropbear client's known-hosts file, and keep the
-dedicated Dropbear private key at `/etc/foodshop/tunnel.key`. Put the HTTPS URL
-assigned to that key and tunnel number 1 in `/etc/foodshop/public-url`. Enable
-the tunnel with the `/etc/foodshop/tunnel.enabled` marker. Keep the private key
-across reboots so existing QR codes still work.
+| Source | OpenWrt destination |
+| --- | --- |
+| Built `foodshop` | `/usr/bin/foodshop` |
+| `assets/Thai.ttf` | `/etc/foodshop/Thai.ttf` |
+| `openwrt/foodshop`, `openwrt/foodshop-leds` | `/etc/init.d/` |
+| `openwrt/foodshop-tunnel`, `openwrt/foodshop-usb-host`, `openwrt/foodshop-led-status` | `/usr/libexec/` |
+| `openwrt/foodshop-radio`, only if needed | `/etc/init.d/foodshop-radio` |
 
-Enable the app with `/etc/init.d/foodshop enable` and start it with
-`/etc/init.d/foodshop start`. It binds to loopback by default. Enable USB host
-mode only after establishing Wi-Fi access and unplugging the Mac USB cable.
-Test with `/usr/libexec/foodshop-usb-host`; after a successful print, disable
-the gadget startup and create the `/etc/foodshop/host.enabled` marker to
-switch to host mode automatically on boot.
-The USB printer uses ESC/POS raster printing. Its model was identified by USB
-IDs 0483:070b.
+Set the executable files to mode `0755` and make `/etc/foodshop` root-only
+(`0700`). The bundled Sarabun font uses the [SIL Open Font License](assets/Sarabun-OFL.txt).
 
-An order marked **Sent to printer** was accepted by the USB write. Check the
-paper if the printer jammed or an order still shows **Sending** after a restart.
-The device keeps the menu and orders in `/etc/foodshop/orders.json`. Save that
-file and the tunnel key separately if you want the same data and URL after a
-future factory reset.
+### 3. Configure and verify each unit
 
-On this battery UZ801, the clean boot needed the radio firmware re-extracted
-from its modem and persist partitions. If that recovery is in use, enable
-`/etc/init.d/foodshop-radio`; it loads those device-specific files from
-`/etc/foodshop/radio-firmware`. Keep that directory with the device.
-When deploying, install the individual files or extract into a staging
-directory first. Preserve ownership and permissions on the router's existing
-system directories.
+1. Generate a new admin password, maintenance WPA2 password, and management
+   SSH identity for a new unit. Pipe the exact admin password bytes with no
+   trailing newline into `/usr/bin/foodshop hash` and save the result as
+   `/etc/foodshop/admin.hash` (`0600`). Add the management public key to
+   `/etc/dropbear/authorized_keys`, verify login, then disable Dropbear
+   password login. Pin the device's actual host public key on the client.
+2. Set the maintenance LAN to `192.168.77.1/24` and configure a WPA2 AP and
+   DHCP on it. Block LAN-to-cellular forwarding. Write its actual SSID and
+   password to `/etc/foodshop/wifi-ssid` and `wifi-key`, readable only by root,
+   so the admin's Wi-Fi QR matches the AP. Confirm you can SSH over that AP
+   before switching the USB port to host mode.
+3. Generate a device-specific Dropbear Ed25519 tunnel key at
+   `/etc/foodshop/tunnel.key`. Put the srv.us SSH endpoint in `tunnel-host`,
+   its verified SSH host key in `/etc/foodshop/.ssh/known_hosts`, and the
+   assigned HTTPS URL for forward 1 in `public-url`. Create `tunnel.enabled`,
+   then use `/etc/init.d/foodshop enable` and `/etc/init.d/foodshop start`.
+   Verify the tunnel uses the SIM route and that the customer menu opens from
+   a separate connection. Enable remote SSH only when it is needed.
+4. With local Wi-Fi access confirmed and the workstation USB cable removed,
+   test USB host mode with `/usr/libexec/foodshop-usb-host`. Confirm the printer
+   enumerates and actually prints before disabling the `usb-gadget` startup and
+   creating `/etc/foodshop/host.enabled` to persist host mode. Enable
+   `/etc/init.d/foodshop-leds` only after confirming the new board has the same
+   LED names. Cellular green means a 4G default route; the second green Wi-Fi
+   LED shows AP mode. A batteryless model has no battery state to display.
+5. Print both QRs. From a phone on mobile data, place a Thai test order and
+   check table, items, quantities, and paper. Test a full power-off and cold
+   start. Confirm the same public hostname, saved menu, maintenance AP, and
+   printer return without a laptop.
 
-The admin has two labeled receipts. The customer QR opens the public menu. The
-maintenance QR joins the WPA2 hotspot and also prints the SSID, password, and
-SSH address. Store the maintenance slip with the kit operator. The hotspot
-serves local diagnostics at `192.168.77.1` and blocks forwarding to 4G.
-SSH uses the device management key.
+For a **replacement of the same kit**, privately back up `orders.json` and
+the existing tunnel private key before retiring the old unit. Restore that
+key only to the replacement, with the old tunnel stopped, if you need its
+printed customer QR to keep working. A **second kit** gets a fresh tunnel key
+and URL. Each shop should have its own admin, hotspot, and maintenance access.
 
-Install `openwrt/foodshop-leds` under `/etc/init.d/` and
-`openwrt/foodshop-led-status` under `/usr/libexec/` to enable the status
-indicators. Cellular is green with a 4G default route and red without one. The
-second green Wi-Fi LED indicates an active AP. The battery LED flashes green
-while charging, stays green when full, and turns red on battery power when its
-reported voltage drops to 3.50 V. The board exposes voltage and charging state,
-so this is a voltage threshold rather than a battery percentage.
+## Pilot and production readiness
 
-See [student handoff](handoff/README.md) for the credential archive and local
-or remote maintenance workflow.
+The batteryless setup removes battery charging from daily operation. It also
+means a printer power cut can take the router and public menu down. Verify
+the modified supply and data wiring on the bench: correct USB power and data
+roles, no unintended backfeed into a laptop or second supply, and stable
+voltage/current at the MiFi during cold boot, LTE activity, and back-to-back
+printing. Do not connect the modified cable to a development computer until
+its power path is verified. Record the tested power supply, adapter and cable
+as part of the kit. [USB-IF electrical test guidance](https://compliance.usb.org/index.asp?Format=Standard&UpdateFile=Electrical)
+
+This is a **working prototype with a manual provisioning procedure**. Before
+ordering a batch, qualify one replacement and one additional unit from the
+same revision, then run repeated cold starts and a full-day pilot with power
+loss, SIM dropout, paper-out, printer unplug, and burst orders. Record failures
+and recovery times. Price repeat units and ongoing support separately.
+
+For commercial rollout, build a pinned, checksummed per-board image and an
+idempotent installer that checks board identity, provisions a new unit without
+copying credentials, and runs an acceptance test. Add monitoring for 4G,
+tunnel availability, storage and printer failures, off-device backups and a
+tested rollback. The current free relay is a dependency for every public order;
+use a supported relay or a hosted order backend with an agreed recovery plan
+if the shop needs an availability commitment.
+
+The device saves orders in `/etc/foodshop/orders.json`. **Sent to printer**
+means the USB write completed. It does not confirm that paper came out. An
+order left **Sending** after a restart requires operator review to avoid a
+duplicate receipt. Before selling multiple kits, add order idempotency,
+explicit reprint/reconciliation, rate limits, and a clear printer fault and
+fallback workflow. Restore a backup as part of acceptance, not just create one.
