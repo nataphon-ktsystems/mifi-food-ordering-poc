@@ -2,17 +2,30 @@
 
 A single MiFi runs the public menu, password-protected admin page, order store,
 and USB print queue. Customers scan the ordering QR, enter their table, and
-choose quantities. The admin sets menu items and prices and can print two slips:
+choose quantities and menu options. The interface defaults to Thai and the
+language switch remembers English or Thai on that browser. Menu names and
+options display as entered by the operator. The admin sets prices, availability,
+and options, sees daily and all-time order value, and can print two slips:
 **Scan to order** for customers and **Maintenance Wi-Fi** for the operator.
-There is no stock tracking or payment flow.
+Sales totals count submitted orders, including orders awaiting printing.
+Today uses Thailand time. The kit has no payment or stock tracking flow.
+
+In the admin menu, enter one choice or extra per line as `name | price`.
+For example, choices can be `เส้นหมี่ | 0` and `เส้นเล็ก | 0`; an extra can
+be `พิเศษ | 10`. Customers can select one choice and one optional extra per
+menu line. The extra charge applies to each unit. Submit another order when different units need different selections.
 
 The original demo was verified on a custom OpenWrt 25.12.5 build for
 `yiming,uz801-v3` with an ESC/POS printer (`0483:070b`). We tested 4G, both QR
 jobs, Thai receipts, automatic USB host mode after reboot, and remote SSH.
-The batteryless replacement and printer-powered wiring have **not yet been
-qualified**. Batteryless describes the power setup, not the firmware target.
+The batteryless replacement uses the same firmware target and needs the SIM
+GPIO workaround below. Its cold boot on USB power, SIM detection and LTE
+data path were verified.
 
 ## Open the student handoff
+
+The encrypted archive on the current branch is for the replacement kit. Earlier
+revisions contain the original demo archive.
 
 Use OpenSSL to decrypt the archive from the repository root. The passphrase is
 provided separately by the operator. This example stops if decryption fails
@@ -50,7 +63,7 @@ maintenance at `192.168.77.1`; it does not forward client traffic to the SIM.
 
 ### What is secret?
 
-The demo archive contains **three secrets**. Three further types of secret
+The handoff archive contains **three secrets**. Three further types of secret
 material stay outside it.
 
 | Secret | Where it lives | What it controls |
@@ -102,8 +115,10 @@ firmware and partition layout. It is not an OEM conversion tool.
    overwrites the whole partition with zeros and verifies samples. A full
    overwrite takes several minutes. This does not claim forensic erasure of
    inaccessible eMMC sectors.
-3. Start OpenWrt normally and confirm USB SSH and a working SIM. From the
-   clone, issue a new kit. The example binds the Mac's SSH connection to
+3. Start OpenWrt normally and confirm USB SSH. Authorize your bootstrap SSH
+   key through the firmware's local console or existing OpenWrt admin access,
+   then use it with `--identity /path/to/bootstrap-key`. From the clone, issue
+   a new kit. The example binds the Mac's SSH connection to
    the OpenWrt USB Ethernet interface; substitute the actual interface.
    Omit `--usb-interface` if the target is already reachable by ordinary SSH.
 
@@ -118,6 +133,15 @@ firmware and partition layout. It is not an OEM conversion tool.
    up. The result is a **new URL**. Print new slips rather than reusing an
    ordering QR from the retired kit. Omit `--remote-ssh` if only local
    maintenance is needed.
+
+   If the modem reports `sim-missing` or `no-atr-received` on the affected
+   UZ801 v3, use the same command with `--sim-enable`. It installs an early
+   service that checks the device tree and TLMM controller, then holds GPIO 1
+   high before ModemManager starts. Keep it enabled on this variant. If a
+   rescue overlay was assembled by hand, its merged root must be searchable
+   by system users (normally mode `0755`). A root at `0700` can stall
+   OpenWrt before it starts network services.
+
 4. Once you have checked the new AP, move the powered printer to the MiFi.
    Run the last command from your normal connection if remote SSH is active:
 
@@ -184,6 +208,7 @@ into place. Preserve the router's existing directory ownership and modes.
 | `openwrt/foodshop`, `openwrt/foodshop-leds` | `/etc/init.d/` |
 | `openwrt/foodshop-tunnel`, `openwrt/foodshop-usb-host`, `openwrt/foodshop-led-status` | `/usr/libexec/` |
 | `openwrt/foodshop-ap-setup` (provisioning helper) | `/usr/libexec/` |
+| Built `./cmd/sim-enable` and `openwrt/sim-enable`, for the affected SIM GPIO variant | `/usr/bin/foodshop-sim-enable` and `/etc/init.d/sim-enable` |
 | `openwrt/foodshop-radio`, only if needed | `/etc/init.d/foodshop-radio` |
 
 Set the executable files to mode `0755` and make `/etc/foodshop` root-only

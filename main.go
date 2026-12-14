@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/subtle"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -23,13 +24,15 @@ import (
 )
 
 type Item struct {
-	Name   string
-	Satang int
-	Active bool
+	Name            string
+	Satang          int
+	Active          bool
+	Choices, Extras []Option
 }
 type Line struct {
 	Name             string
 	Satang, Quantity int
+	Options          []string
 }
 type Order struct {
 	ID      int
@@ -58,27 +61,17 @@ type View struct {
 	URL, Printer, Message, Token     string
 	Admin, Login                     bool
 	ProblemBack, WiFiSSID, WiFiState string
+	Lang, OrderID                    string
+	Today, Overall                   Sales
 }
 
-var page = template.Must(template.New("page").Funcs(template.FuncMap{"money": func(n int) string { return fmt.Sprintf("%d.%02d", n/100, n%100) }}).Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Table Orders</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f8f5ed;color:#252b24;font:16px system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:1.4rem}header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #41503b;margin-bottom:1.4rem}a{color:#315438}form,article{background:white;border:1px solid #e1ded4;padding:1rem;margin:.8rem 0;border-radius:.6rem}label{display:block;margin:.5rem 0}input,button{font:inherit;padding:.55rem;border:1px solid #8b9581;border-radius:.35rem}input{max-width:100%}input[type=number]{width:5rem}button{background:#315438;color:white;cursor:pointer}article p{margin:.4rem 0}.menu{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid #ddd;padding:.35rem 0}.status{color:#3e5739;overflow-wrap:anywhere}.problem{border-left:4px solid #a04732}.problem p{color:#742f20}.button{display:inline-block;background:#315438;color:white;padding:.55rem .8rem;border-radius:.35rem;text-decoration:none}
-</style><main><header><h1>{{if .Admin}}Shop admin{{else}}Table Orders{{end}}</h1>{{if .Admin}}<a href="/">Menu</a>{{else}}<a href="/admin">Admin</a>{{end}}</header>
-{{if .ProblemBack}}<article class="problem" role="alert"><p>{{.Message}}</p><a class="button" href="{{.ProblemBack}}">{{if .Admin}}Back to admin{{else}}Back to menu{{end}}</a></article>{{else}}
-{{if .Message}}<p class="status" role="status">{{.Message}}</p>{{end}}
-{{if .Admin}}
-<p>Printer: {{.Printer}}</p><p class="status">{{.URL}}</p>
-<form method="post" action="/admin/qr"><input type="hidden" name="token" value="{{.Token}}"><button>Print customer QR</button></form>
-{{if .WiFiSSID}}<form method="post" action="/admin/wifi-qr"><input type="hidden" name="token" value="{{.Token}}"><label>Maintenance Wi-Fi · {{.WiFiSSID}} · {{.WiFiState}}</label><button>Print maintenance Wi-Fi QR</button></form>{{end}}
-<h2>Menu</h2>
-{{range $id,$item := .Items}}<form method="post" action="/admin/menu"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="id" value="{{$id}}"><label>Item <input name="name" required maxlength="45" value="{{$item.Name}}"></label><label>Price (฿) <input name="price" required inputmode="decimal" value="{{money $item.Satang}}"></label><label><input type="checkbox" name="active" {{if $item.Active}}checked{{end}}> Available</label><button>Save item</button></form>{{end}}
-<form method="post" action="/admin/menu"><input type="hidden" name="token" value="{{.Token}}"><label>New item <input name="name" required maxlength="45"></label><label>Price (฿) <input name="price" required inputmode="decimal"></label><button>Add item</button></form>
-<h2>Recent orders</h2>{{range .Orders}}<article><strong>#{{.ID}} · Table {{.Table}}</strong><p>{{.State}}</p>{{range .Lines}}<p>{{.Quantity}} × {{.Name}}</p>{{end}}</article>{{else}}<p>No orders yet.</p>{{end}}
-<form method="post" action="/admin/logout"><input type="hidden" name="token" value="{{.Token}}"><button>Sign out</button></form>
-{{else if .Login}}
-<form method="post" action="/admin/login"><label>Username <input name="username" autocomplete="username" required></label><label>Password <input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>
-{{else}}
-{{if .Items}}<form method="post" action="/order"><label>Table number <input name="table" required maxlength="8" inputmode="numeric"></label>{{range $id,$item := .Items}}{{if $item.Active}}<label class="menu"><span>{{$item.Name}} · ฿{{money $item.Satang}}</span><input aria-label="Quantity for {{$item.Name}}" type="number" min="0" max="20" name="q{{$id}}" value="0"></label>{{end}}{{end}}<p><button>Place order</button></p></form>{{else}}<p>The menu is being prepared.</p>{{end}}
-{{end}}{{end}}</main></html>`))
+//go:embed page.html
+var pageHTML string
+
+var page = template.Must(template.New("page").Funcs(template.FuncMap{
+	"money":   func(n int) string { return fmt.Sprintf("%d.%02d", n/100, n%100) },
+	"choices": formatChoices,
+}).Parse(pageHTML))
 
 func (a *App) save() error {
 	data, err := json.Marshal(a.db)
@@ -122,7 +115,7 @@ func problem(w http.ResponseWriter, r *http.Request, status int, message string)
 	if admin {
 		back = "/admin"
 	}
-	renderStatus(w, status, View{Admin: admin, Message: message, ProblemBack: back})
+	renderStatus(w, status, View{Lang: viewLanguage(r), Admin: admin, Message: message, ProblemBack: back})
 }
 
 func wifiState() string {
@@ -172,6 +165,9 @@ func price(s string) (int, error) {
 	return whole*100 + cents, nil
 }
 func (a *App) serve(w http.ResponseWriter, r *http.Request) {
+	if lang := r.URL.Query().Get("lang"); r.Method == "GET" && (lang == "th" || lang == "en") {
+		http.SetCookie(w, &http.Cookie{Name: "shop_lang", Value: lang, Path: "/", SameSite: http.SameSiteLaxMode, MaxAge: 31536000})
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -189,7 +185,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" && r.URL.Path == "/admin/login" {
 		if r.PostForm.Get("username") != "admin" || bcrypt.CompareHashAndPassword([]byte(a.password), []byte(r.PostForm.Get("password"))) != nil {
-			renderStatus(w, http.StatusUnauthorized, View{Login: true, Message: "Sign-in failed. Check your username and password."})
+			renderStatus(w, http.StatusUnauthorized, View{Lang: viewLanguage(r), Login: true, Message: "Sign-in failed. Check your username and password."})
 			return
 		}
 		var key [32]byte
@@ -215,12 +211,12 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	admin := time.Now().Before(a.sessions[token])
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/":
-		render(w, View{Items: a.db.Items})
+		render(w, View{Lang: viewLanguage(r), Items: a.db.Items})
 	case r.Method == "GET" && r.URL.Path == "/placed":
-		render(w, View{Message: "Order #" + r.URL.Query().Get("id") + " received. Please stay at your table."})
+		render(w, View{Lang: viewLanguage(r), OrderID: r.URL.Query().Get("id")})
 	case r.Method == "GET" && r.URL.Path == "/admin":
 		if !admin {
-			render(w, View{Login: true})
+			render(w, View{Lang: viewLanguage(r), Login: true})
 			return
 		}
 		recent := make([]Order, 0, 20)
@@ -231,7 +227,8 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		if msg == "" {
 			msg = "Waiting for USB printer"
 		}
-		render(w, View{Admin: true, Token: token, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState()})
+		today, overall := sales(a.db.Orders, time.Now())
+		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState()})
 	case r.Method == "POST" && r.URL.Path == "/order":
 		table := strings.TrimSpace(r.PostForm.Get("table"))
 		if !clean(table, 8) || strings.Trim(table, "0123456789") != "" {
@@ -253,7 +250,13 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if n > 0 {
-				order.Lines = append(order.Lines, Line{item.Name, item.Satang, n})
+				line := Line{Name: item.Name, Satang: item.Satang, Quantity: n}
+				if !addOption(&line, item.Choices, r.PostForm.Get(fmt.Sprintf("c%d", i)), true) ||
+					!addOption(&line, item.Extras, r.PostForm.Get(fmt.Sprintf("e%d", i)), false) {
+					problem(w, r, http.StatusBadRequest, "Choose a valid menu option.")
+					return
+				}
+				order.Lines = append(order.Lines, line)
 			}
 		}
 		if len(order.Lines) == 0 {
@@ -296,20 +299,27 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusBadRequest, "Enter an item name and price.")
 				return
 			}
+			choices, choicesOK := parseChoices(r.PostForm.Get("choices"))
+			extras, extrasOK := parseChoices(r.PostForm.Get("extras"))
+			if !choicesOK || !extrasOK {
+				problem(w, r, http.StatusBadRequest, "Enter one option per line as name | price.")
+				return
+			}
+			item := Item{Name: name, Satang: p, Active: r.PostForm.Get("active") == "on", Choices: choices, Extras: extras}
 			id := r.PostForm.Get("id")
 			if id == "" {
 				if len(a.db.Items) >= 80 {
 					problem(w, r, http.StatusBadRequest, "Menu limit reached.")
 					return
 				}
-				a.db.Items = append(a.db.Items, Item{name, p, true})
+				a.db.Items = append(a.db.Items, item)
 			} else {
 				i, e := strconv.Atoi(id)
 				if e != nil || i < 0 || i >= len(a.db.Items) {
 					problem(w, r, http.StatusBadRequest, "Unknown item.")
 					return
 				}
-				a.db.Items[i] = Item{name, p, r.PostForm.Get("active") == "on"}
+				a.db.Items[i] = item
 			}
 		default:
 			problem(w, r, http.StatusNotFound, "That page could not be found.")
@@ -327,7 +337,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 }
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "sample-receipt" {
-		sample := Order{ID: 1, Table: "7", Lines: []Line{{"ข้าวผัดกุ้ง", 6500, 2}, {"น้ำเปล่า", 1000, 1}}}
+		sample := Order{ID: 1, Table: "7", Lines: []Line{{Name: "ข้าวผัดกุ้ง", Satang: 6500, Quantity: 2, Options: []string{"พิเศษ"}}, {Name: "น้ำเปล่า", Satang: 1000, Quantity: 1}}}
 		data, err := orderReceipt(sample, os.Args[2])
 		if err != nil {
 			log.Fatal(err)

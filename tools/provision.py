@@ -122,6 +122,27 @@ dropbearkey -y -f /etc/dropbear/dropbear_ed25519_host_key | grep '^ssh-ed25519 '
 '''
 
 
+def install_sim_enable(ssh):
+    with tempfile.TemporaryDirectory(prefix="foodshop-sim-") as tmp:
+        binary = Path(tmp) / "foodshop-sim-enable"
+        env = os.environ | {"GOOS": "linux", "GOARCH": "arm64", "CGO_ENABLED": "0"}
+        run(["go", "build", "-buildvcs=false", "-trimpath", "-o", str(binary), "./cmd/sim-enable"],
+            capture=False, timeout=120, env=env)
+        payload = pack({"foodshop-sim-enable": binary, "sim-enable": REPO / "openwrt/sim-enable"}, {})
+        run(ssh + [r'''set -eu
+stage="$(mktemp -d /tmp/foodshop-sim.XXXXXX)"
+trap 'rm -rf "$stage"' EXIT
+tar -xz -C "$stage"
+cp "$stage/foodshop-sim-enable" /usr/bin/foodshop-sim-enable
+cp "$stage/sim-enable" /etc/init.d/sim-enable
+chmod 0755 /usr/bin/foodshop-sim-enable /etc/init.d/sim-enable
+/etc/init.d/sim-enable enable
+/etc/init.d/sim-enable start
+/etc/init.d/modemmanager restart
+'''], data=payload)
+    print("Enabled the documented UZ801 v3 SIM GPIO workaround. Waiting for the modem.", flush=True)
+
+
 def install(args):
     out = args.out.resolve()
     if out.exists() and any(p.name != "bootstrap_hosts" for p in out.iterdir()):
@@ -134,7 +155,9 @@ def install(args):
         raise RuntimeError(f"Unsupported board: {board.get('board_name')}")
     if run(ssh + ["uname -m"]).strip() != b"aarch64":
         raise RuntimeError("Unsupported Linux architecture")
-    for _ in range(12):
+    if args.sim_enable:
+        install_sim_enable(ssh)
+    for _ in range(24 if args.sim_enable else 12):
         try:
             run(ssh + ["test -d /sys/class/ieee80211/phy0 && ip -4 route show default | grep -q ' dev wwan'"])
             break
@@ -261,6 +284,8 @@ def main():
     start.add_argument("--usb-interface", help="bind initial SSH to a macOS USB Ethernet interface")
     start.add_argument("--identity", type=Path, help="existing bootstrap SSH identity if needed")
     start.add_argument("--ssid", default="Foodshop-MiFi")
+    start.add_argument("--sim-enable", action="store_true",
+                       help="hold TLMM GPIO1 high on affected UZ801 v3 units")
     start.add_argument("--remote-ssh", action="store_true", help="also expose key-only SSH")
     finish = sub.add_parser("finish-usb", help="enable persistent printer host mode from the maintenance AP")
     finish.add_argument("--out", type=Path, required=True)
