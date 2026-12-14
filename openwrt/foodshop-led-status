@@ -6,7 +6,11 @@ brightness() {
 	[ "$(cat "$led")" = "$2" ] || printf '%s\n' "$2" > "$led"
 }
 
-for name in green:wan red:wan green:wlan-2 green:charging red:charging; do
+wifi_led=green:wlan-2
+if [ -w /sys/class/leds/blue:wlan/brightness ]; then
+    wifi_led=blue:wlan
+fi
+for name in green:wan red:wan "$wifi_led" green:charging red:charging; do
 	trigger="/sys/class/leds/$name/trigger"
 	[ ! -w "$trigger" ] || printf 'none\n' > "$trigger"
 done
@@ -21,9 +25,9 @@ while :; do
 		brightness red:wan 1
 	fi
 	if iw dev | grep -q 'type AP$'; then
-		brightness green:wlan-2 1
+		brightness "$wifi_led" 1
 	else
-		brightness green:wlan-2 0
+		brightness "$wifi_led" 0
 	fi
 
 	battery=/sys/class/power_supply/pm8916-bms-vm

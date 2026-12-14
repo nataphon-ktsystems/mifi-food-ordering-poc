@@ -19,8 +19,9 @@ The original demo was verified on a custom OpenWrt 25.12.5 build for
 `yiming,uz801-v3` with an ESC/POS printer (`0483:070b`). We tested 4G, both QR
 jobs, Thai receipts, automatic USB host mode after reboot, and remote SSH.
 The batteryless replacement uses the same firmware target and needs the SIM
-GPIO workaround below. Its cold boot on USB power, SIM detection and LTE
-data path were verified.
+GPIO workaround below. Its cold boot, SIM detection and LTE data path were verified. The modified
+printer powered the unit, enumerated on USB, and accepted both QR writes and
+a Thai test receipt.
 
 ## Open the student handoff
 
@@ -239,8 +240,9 @@ Set the executable files to mode `0755` and make `/etc/foodshop` root-only
    enumerates and actually prints before disabling the `usb-gadget` startup and
    creating `/etc/foodshop/host.enabled` to persist host mode. Enable
    `/etc/init.d/foodshop-leds` only after confirming the new board has the same
-   LED names. Cellular green means a 4G default route; the second green Wi-Fi
-   LED shows AP mode. A batteryless model has no battery state to display.
+   LED names. Cellular green means a 4G default route. The WLAN LED shows AP
+   mode. On the tested batteryless unit it is blue, and the power LED retains
+   its firmware behavior.
 5. Print both QRs. From a phone on mobile data, place a Thai test order and
    check table, items, quantities, and paper. Test a full power-off and cold
    start. Confirm the same public hostname, saved menu, maintenance AP, and
