@@ -46,9 +46,11 @@ and removes the temporary plaintext tar on exit.
 )
 ```
 
-Open the address in `.handoff-private/public-url` and sign in as `admin` with
-`admin-password`. The maintenance slip prints the hotspot name, password, and
-local SSH address. Keep that slip with the operator. The hotspot is for local
+Open the address in `.handoff-private/public-url` and sign in with
+`admin-password`. The admin page only asks for the password. The maintenance
+slip prints the hotspot name, Wi-Fi password, and local SSH address. Enter the
+current admin password in the optional print field to put it on the same slip.
+The Wi-Fi QR carries only Wi-Fi credentials. Keep the slip with the operator. The hotspot is for local
 maintenance at `192.168.77.1`; it does not forward client traffic to the SIM.
 
 - On the maintenance Wi-Fi, run `./handoff/ssh-mifi --local`.

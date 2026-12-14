@@ -42,10 +42,9 @@ type Order struct {
 	Created time.Time
 }
 type Database struct {
-	Items       []Item
-	Orders      []Order
-	QRPending   bool
-	WiFiPending bool
+	Items     []Item
+	Orders    []Order
+	QRPending bool
 }
 type App struct {
 	sync.Mutex
@@ -54,6 +53,8 @@ type App struct {
 	wifiSSID, wifiKey                        string
 	sessions                                 map[string]time.Time
 	lastPrint                                string
+	wifiPrintPassword                        string
+	wifiPrintUntil                           time.Time
 }
 type View struct {
 	Items                            []Item
@@ -184,8 +185,8 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		token = cookie.Value
 	}
 	if r.Method == "POST" && r.URL.Path == "/admin/login" {
-		if r.PostForm.Get("username") != "admin" || bcrypt.CompareHashAndPassword([]byte(a.password), []byte(r.PostForm.Get("password"))) != nil {
-			renderStatus(w, http.StatusUnauthorized, View{Lang: viewLanguage(r), Login: true, Message: "Sign-in failed. Check your username and password."})
+		if bcrypt.CompareHashAndPassword([]byte(a.password), []byte(r.PostForm.Get("password"))) != nil {
+			renderStatus(w, http.StatusUnauthorized, View{Lang: viewLanguage(r), Login: true, Message: "Sign-in failed. Check your password."})
 			return
 		}
 		var key [32]byte
@@ -291,7 +292,21 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusBadRequest, "Maintenance Wi-Fi is not configured.")
 				return
 			}
-			a.db.WiFiPending = true
+			if time.Now().Before(a.wifiPrintUntil) {
+				problem(w, r, http.StatusConflict, "A maintenance slip is already queued.")
+				return
+			}
+			password := r.PostForm.Get("admin_password")
+			if password != "" && (strings.ContainsFunc(password, func(r rune) bool {
+				return r < 32 || r > 126
+			}) || bcrypt.CompareHashAndPassword([]byte(a.password), []byte(password)) != nil) {
+				problem(w, r, http.StatusBadRequest, "Enter the current admin password to print it.")
+				return
+			}
+			a.wifiPrintPassword = password
+			a.wifiPrintUntil = time.Now().Add(time.Minute)
+			http.Redirect(w, r, "/admin", http.StatusSeeOther)
+			return
 		case "/admin/menu":
 			name := strings.TrimSpace(r.PostForm.Get("name"))
 			p, e := price(strings.TrimSpace(r.PostForm.Get("price")))
