@@ -4,7 +4,7 @@ base="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 keys="$base/.handoff-private"
 client="$base/handoff/ssh-mifi"
 if [ ! -r "$keys/management" ] || [ ! -r "$keys/known_hosts" ]; then
-	echo 'Extract the encrypted handoff archive first. See handoff/README.md.' >&2
+	echo 'Extract the encrypted handoff archive first. See README.md.' >&2
 	exit 1
 fi
 expected="$(cat "$keys/remote-host")"
