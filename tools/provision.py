@@ -45,7 +45,7 @@ def ssh_base(args, out, *, managed=False):
                      "-servername %h -verify_hostname %h -verify_return_error"]
     elif args.identity:
         opts += ["-o", "IdentitiesOnly=yes", "-i", str(args.identity)]
-    if args.usb_interface and not managed:
+    if not managed and args.usb_interface:
         if not re.fullmatch(r"en[0-9]+", args.usb_interface):
             raise ValueError("--usb-interface must be a macOS Ethernet interface such as en20")
         opts += ["-o", f"ProxyCommand=/usr/bin/nc -b {args.usb_interface} -w 5 %h %p"]
