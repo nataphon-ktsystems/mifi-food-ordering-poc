@@ -1,0 +1,46 @@
+#!/bin/sh
+# Runs via procd so changing the LAN subnet cannot interrupt the setup.
+set -eu
+base=/etc/foodshop
+read -r ssid < "$base/wifi-ssid"
+read -r key < "$base/wifi-key"
+[ -n "$ssid" ] && [ ${#key} -ge 12 ]
+radio="$(uci -q show wireless | sed -n 's/^wireless\.\([^=]*\)=wifi-device$/\1/p' | head -1)"
+bridge="$(uci show network | sed -n "s/^network\.\(.*\)\.name='br-lan'$/\1/p" | head -1)"
+[ -n "$radio" ] && [ -n "$bridge" ]
+# The clean UZ801 has one radio and one factory Wi-Fi interface.
+for entry in $(uci show wireless | sed -n 's/^wireless\.\(.*\)=wifi-iface$/\1/p' | sort -r); do
+	uci delete "wireless.$entry"
+done
+uci set "wireless.$radio.disabled=0"
+uci set "wireless.$radio.channel=11"
+uci set wireless.maintenance=wifi-iface
+uci set "wireless.maintenance.device=$radio"
+uci set wireless.maintenance.mode=ap
+uci set wireless.maintenance.network=lan
+uci set "wireless.maintenance.ssid=$ssid"
+uci set wireless.maintenance.encryption=psk2
+uci set "wireless.maintenance.key=$key"
+uci set network.lan.ipaddr=192.168.77.1/24
+uci set "network.$bridge.bridge_empty=1"
+for entry in $(uci show firewall | sed -n 's/^firewall\.\(.*\)=forwarding$/\1/p' | sort -r); do
+	if [ "$(uci -q get "firewall.$entry.src" || true)" = lan ] && [ "$(uci -q get "firewall.$entry.dest" || true)" = wan ]; then
+		uci delete "firewall.$entry"
+	fi
+done
+uci -q delete dhcp.lan.dhcp_option || true
+uci add_list dhcp.lan.dhcp_option='3'
+uci add_list dhcp.lan.dhcp_option='6'
+uci set dhcp.lan.ra=disabled
+uci set dhcp.lan.dhcpv6=disabled
+uci set dhcp.lan.ndp=disabled
+for package in wireless network firewall dhcp; do
+	uci commit "$package"
+done
+/etc/init.d/uhttpd disable
+/etc/init.d/uhttpd stop || true
+/etc/init.d/firewall reload
+ubus call network reload
+wifi reload
+/etc/init.d/dnsmasq restart
+sync
