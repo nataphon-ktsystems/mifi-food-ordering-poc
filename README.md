@@ -77,6 +77,59 @@ secret delivery for a production fleet. Keep `.handoff-private/` out of Git.
 
 ## Provision a new MiFi
 
+### Fast path for an already-flashed UZ801 v3
+
+The repo can reset the verified UZ801 v3 release and issue a fresh install
+without the demo archive. The reset is deliberately limited to the known
+firmware and partition layout. It is not an OEM conversion tool.
+
+1. With the supported board in EDL, use [bkerler/edl](https://github.com/bkerler/edl)
+   and its matching loader to read the GPT and save the per-unit calibration
+   files listed below as `<partition>.bin` in a private directory. Run
+   `shasum -a 256 fsc.bin fsg.bin modemst1.bin modemst2.bin modem.bin persist.bin sec.bin > sha256sums`
+   from inside that directory. Keep that backup off Git.
+2. With the EDL tool's Python environment, run:
+
+   ```sh
+   python3 tools/reset-overlay.py --edl /path/to/edl
+   python3 tools/reset-overlay.py --edl /path/to/edl \
+     --backup /path/to/unit-backup --apply
+   ```
+
+   Without `--apply` the tool inspects only. With it, the tool checks the
+   boot and root hashes, GPT, and same-unit calibration backup before
+   clearing only `rootfs_data`. If native erase fails its sampled check, it
+   overwrites the whole partition with zeros and verifies samples. A full
+   overwrite takes several minutes. This does not claim forensic erasure of
+   inaccessible eMMC sectors.
+3. Start OpenWrt normally and confirm USB SSH and a working SIM. From the
+   clone, issue a new kit. The example binds the Mac's SSH connection to
+   the OpenWrt USB Ethernet interface; substitute the actual interface.
+   Omit `--usb-interface` if the target is already reachable by ordinary SSH.
+
+   ```sh
+   tools/provision.py install --target 192.168.1.1 --usb-interface en20 \
+     --out .units/shop-01 --remote-ssh
+   ```
+
+   This checks the board and SIM route, builds the app, generates the admin,
+   hotspot, and device credentials, verifies the new tunnel announcements,
+   and enables the maintenance AP. Keep `.units/shop-01` private and back it
+   up. The result is a **new URL**. Print new slips rather than reusing an
+   ordering QR from the retired kit. Omit `--remote-ssh` if only local
+   maintenance is needed.
+4. Once you have checked the new AP, move the powered printer to the MiFi.
+   Run the last command from your normal connection if remote SSH is active:
+
+   ```sh
+   tools/provision.py finish-usb --out .units/shop-01 --remote
+   ```
+
+   For local-only kits, join the maintenance AP and omit `--remote`.
+   The command persists host mode only after the supported printer
+   (`0483:070b`) enumerates. Print the two QRs and a test order and cold-boot
+   once before handing it over.
+
 ### 1. Identify, back up, and flash
 
 1. Record the actual PCB model/revision, OpenWrt board name if available
@@ -130,6 +183,7 @@ into place. Preserve the router's existing directory ownership and modes.
 | `assets/Thai.ttf` | `/etc/foodshop/Thai.ttf` |
 | `openwrt/foodshop`, `openwrt/foodshop-leds` | `/etc/init.d/` |
 | `openwrt/foodshop-tunnel`, `openwrt/foodshop-usb-host`, `openwrt/foodshop-led-status` | `/usr/libexec/` |
+| `openwrt/foodshop-ap-setup` (provisioning helper) | `/usr/libexec/` |
 | `openwrt/foodshop-radio`, only if needed | `/etc/init.d/foodshop-radio` |
 
 Set the executable files to mode `0755` and make `/etc/foodshop` root-only
@@ -184,9 +238,9 @@ printing. Do not connect the modified cable to a development computer until
 its power path is verified. Record the tested power supply, adapter and cable
 as part of the kit. [USB-IF electrical test guidance](https://compliance.usb.org/index.asp?Format=Standard&UpdateFile=Electrical)
 
-This is a **working prototype with a manual provisioning procedure**. Before
-ordering a batch, qualify one replacement and one additional unit from the
-same revision, then run repeated cold starts and a full-day pilot with power
+This is a **working prototype with a provisioning path for a specific board
+and printer**. Before ordering a batch, qualify one replacement and one
+additional unit from the same revision, then run repeated cold starts and a full-day pilot with power
 loss, SIM dropout, paper-out, printer unplug, and burst orders. Record failures
 and recovery times. Price repeat units and ongoing support separately.
 
