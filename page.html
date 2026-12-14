@@ -31,7 +31,7 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 <h2>{{.T "Recent orders"}}</h2>{{range .Orders}}<article><strong>#{{.ID}} · {{$.T "Table"}} {{.Table}}</strong><p>{{$.T .State}}</p>{{range .Lines}}<p>{{.Quantity}} × {{.Name}}{{range .Options}} · {{.}}{{end}}</p>{{end}}</article>{{else}}<p>{{.T "No orders yet."}}</p>{{end}}
 <form method="post" action="/admin/logout"><input type="hidden" name="token" value="{{.Token}}"><button>{{.T "Sign out"}}</button></form>
 {{else if .Login}}
-<form method="post" action="/admin/login"><label>{{.T "Password"}} <input name="password" type="password" autocomplete="current-password" required></label><button>{{.T "Sign in"}}</button></form>
+<form method="post" action="/admin/login"><label>{{.T "Password"}} <input id="admin-password" name="password" type="password" autocomplete="current-password" required></label><button>{{.T "Sign in"}}</button></form>
 {{else}}
 {{if .HasMenu}}<form method="post" action="/order"><label>{{.T "Table number"}} <input name="table" required maxlength="8" inputmode="numeric"></label>
 {{range $id,$item := .Items}}{{if $item.Active}}<section class="menu"><h2>{{$item.Name}} · ฿{{money $item.Satang}}</h2>
@@ -40,4 +40,17 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 {{with $item.Extras}}<label>{{$.T "Extras"}} <select name="e{{$id}}"><option value="">{{$.T "None"}}</option>{{range $i,$extra := .}}<option value="{{$i}}">{{$extra.Name}}{{if $extra.Satang}} (+฿{{money $extra.Satang}}){{end}}</option>{{end}}</select></label>{{end}}
 </section>{{end}}{{end}}
 <p><button>{{.T "Place order"}}</button></p></form>{{else}}<p>{{.T "The menu is being prepared."}}</p>{{end}}
-{{end}}{{end}}</main></html>
+{{end}}{{end}}</main>
+{{if or .Admin .Login}}<script>
+(() => {
+    const prefix = "#password=";
+    if (!location.hash.startsWith(prefix)) return;
+    const encoded = location.hash.slice(prefix.length);
+    history.replaceState(null, "", location.pathname + location.search);
+    const field = document.getElementById("admin-password");
+    if (field) {
+        try { field.value = decodeURIComponent(encoded); }
+        catch (error) { if (!(error instanceof URIError)) throw error; }
+    }
+})();
+</script>{{end}}</html>

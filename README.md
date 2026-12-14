@@ -49,8 +49,14 @@ and removes the temporary plaintext tar on exit.
 Open the address in `.handoff-private/public-url` and sign in with
 `admin-password`. The admin page only asks for the password, which is shared with the
 maintenance Wi-Fi. The slip prints the hotspot name, shared password, and
-local SSH address. Anyone with the Wi-Fi QR can also sign in to the admin site.
-Keep the slip with the operator.
+local SSH address. Scan **Join maintenance Wi-Fi** to connect to the hotspot.
+Scan **Open admin** to open the public admin page with the password filled in,
+then tap **Sign in**. The admin link carries the password in its browser-only
+fragment. The page clears it from the address bar and sends the password
+only when the operator submits the HTTPS form. The hotspot provides local
+maintenance access, so use a phone with mobile data or another internet
+connection to open the public admin page. Anyone with a photo of the slip
+can sign in. Keep it with the operator.
 
 - On the maintenance Wi-Fi, run `./handoff/ssh-mifi --local`.
 - To enable remote maintenance on a device with matching handoff files, join

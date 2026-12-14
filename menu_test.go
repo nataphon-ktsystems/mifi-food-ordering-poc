@@ -63,11 +63,26 @@ func TestMenuOptionsAndSales(t *testing.T) {
 }
 
 func TestMaintenanceReceiptSharedPassword(t *testing.T) {
-	receipt, err := maintenanceReceipt("Foodshop-MiFi", "wifi-test-password")
+	receipt, err := maintenanceReceipt("Foodshop-MiFi", "wifi-test-password", "https://example.test/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(receipt, []byte("WiFi/Admin: wifi-test-password\n")) {
+	if !bytes.Contains(receipt, []byte("WiFi/Admin: wifi-test-password\n")) || !bytes.Contains(receipt, []byte("2. Open admin\n")) {
 		t.Fatal("maintenance slip must label the shared password")
+	}
+}
+
+func TestMaintenanceAdminURLKeepsPasswordInFragment(t *testing.T) {
+	const password = "a+%#/& b"
+	link, err := maintenanceAdminURL("https://example.test/menu?x=1", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.RequestURI() != "/admin" || parsed.Fragment != "password="+password {
+		t.Fatal("admin code must keep the password out of the HTTP request")
 	}
 }

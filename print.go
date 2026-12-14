@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"io"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,15 +27,35 @@ const paperWidth = 384
 
 var wifiQREscape = strings.NewReplacer(`\`, `\\`, `;`, `\;`, `,`, `\,`, `:`, `\:`, `"`, `\"`)
 
-func maintenanceReceipt(ssid, key string) ([]byte, error) {
+func maintenanceAdminURL(publicURL, password string) (string, error) {
+	admin, err := url.Parse(publicURL)
+	if err != nil || admin.Scheme != "https" || admin.Host == "" || admin.User != nil {
+		return "", errors.New("maintenance admin URL requires a public HTTPS address")
+	}
+	admin.Path, admin.RawPath = "/admin", ""
+	admin.RawQuery, admin.ForceQuery = "", false
+	admin.Fragment, admin.RawFragment = "password="+password, ""
+	return admin.String(), nil
+}
+
+func maintenanceReceipt(ssid, key, publicURL string) ([]byte, error) {
 	payload := "WIFI:T:WPA;S:" + wifiQREscape.Replace(ssid) + ";P:" + wifiQREscape.Replace(key) + ";;"
-	code, err := qrReceipt(payload)
+	wifi, err := qrReceipt(payload)
 	if err != nil {
 		return nil, err
 	}
-	heading := "\x1b@Maintenance Wi-Fi\nNetwork: " + ssid + "\nWiFi/Admin: " + key + "\nSSH: 192.168.77.1\n"
-	label := []byte(heading + "\n")
-	return append(label, code[2:]...), nil
+	adminURL, err := maintenanceAdminURL(publicURL, key)
+	if err != nil {
+		return nil, err
+	}
+	admin, err := qrReceipt(adminURL)
+	if err != nil {
+		return nil, err
+	}
+	slip := []byte("\x1b@1. Join maintenance Wi-Fi\nNetwork: " + ssid + "\nWiFi/Admin: " + key + "\nSSH: 192.168.77.1\n\n")
+	slip = append(slip, wifi[2:]...)
+	slip = append(slip, "2. Open admin\nScan, then tap Sign in.\n\n"...)
+	return append(slip, admin[2:]...), nil
 }
 
 func customerReceipt(url string) ([]byte, error) {
@@ -238,7 +259,7 @@ func (a *App) printNext() {
 	if qr {
 		payload, err = customerReceipt(a.publicURL)
 	} else if wifi {
-		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey)
+		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey, a.publicURL)
 	} else {
 		payload, err = orderReceipt(order, a.font)
 	}
