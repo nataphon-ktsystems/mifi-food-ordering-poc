@@ -92,8 +92,6 @@ CHECK = r'''set -eu
 test ! -e /etc/foodshop/admin.hash || {
     echo 'Foodshop is already provisioned. Refusing to overwrite its identity.' >&2; exit 1;
 }
-test -d /sys/class/ieee80211/phy0
-ip -4 route show default | grep -q ' dev wwan'
 ubus call system board
 '''
 
@@ -126,7 +124,7 @@ dropbearkey -y -f /etc/dropbear/dropbear_ed25519_host_key | grep '^ssh-ed25519 '
 
 def install(args):
     out = args.out.resolve()
-    if out.exists() and any(out.iterdir()):
+    if out.exists() and any(p.name != "bootstrap_hosts" for p in out.iterdir()):
         raise RuntimeError("Use an empty output directory for a fresh device")
     out.mkdir(parents=True, exist_ok=True)
     out.chmod(0o700)
@@ -136,6 +134,14 @@ def install(args):
         raise RuntimeError(f"Unsupported board: {board.get('board_name')}")
     if run(ssh + ["uname -m"]).strip() != b"aarch64":
         raise RuntimeError("Unsupported Linux architecture")
+    for _ in range(12):
+        try:
+            run(ssh + ["test -d /sys/class/ieee80211/phy0 && ip -4 route show default | grep -q ' dev wwan'"])
+            break
+        except subprocess.CalledProcessError:
+            time.sleep(3)
+    else:
+        raise RuntimeError("OpenWrt did not bring up both Wi-Fi and the SIM route; fix radio or SIM setup before provisioning")
     print("Verified board, local SSH, Wi-Fi hardware and cellular route.", flush=True)
     address, pin = provider_key()
     if not re.fullmatch(r"(?:[0-9]{1,3}\.){3}[0-9]{1,3}", address):
