@@ -291,6 +291,10 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusBadRequest, "Maintenance Wi-Fi is not configured.")
 				return
 			}
+			if _, err := maintenanceAdminURL(a.publicURL, a.wifiKey); err != nil {
+				problem(w, r, http.StatusBadRequest, "Public URL is not configured.")
+				return
+			}
 			if time.Now().Before(a.wifiPrintUntil) {
 				problem(w, r, http.StatusConflict, "A maintenance slip is already queued.")
 				return
