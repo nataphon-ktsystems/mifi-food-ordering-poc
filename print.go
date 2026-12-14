@@ -164,7 +164,11 @@ func orderReceipt(o Order, fontFile string) ([]byte, error) {
 	for _, line := range o.Lines {
 		sum := line.Satang * line.Quantity
 		total += sum
-		lines = append(lines, fmt.Sprintf("%d × %s", line.Quantity, line.Name), fmt.Sprintf("    %d.%02d THB", sum/100, sum%100))
+		lines = append(lines, fmt.Sprintf("%d × %s", line.Quantity, line.Name))
+		for _, option := range line.Options {
+			lines = append(lines, "    + "+option)
+		}
+		lines = append(lines, fmt.Sprintf("    %d.%02d THB", sum/100, sum%100))
 	}
 	lines = append(lines, "--------------------------------", fmt.Sprintf("Total %d.%02d THB", total/100, total%100))
 	var buf []byte

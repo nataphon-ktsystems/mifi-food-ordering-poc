@@ -1,0 +1,43 @@
+<!doctype html><html lang="{{.Lang}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.T "Table Orders"}}</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f8f5ed;color:#252b24;font:16px system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:1.4rem}header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #41503b;margin-bottom:1.4rem}a{color:#315438}form,article{background:white;border:1px solid #e1ded4;padding:1rem;margin:.8rem 0;border-radius:.6rem}label{display:block;margin:.5rem 0}input,button,select,textarea{font:inherit;padding:.55rem;border:1px solid #8b9581;border-radius:.35rem}input{max-width:100%}input[type=number]{width:5rem}button{background:#315438;color:white;cursor:pointer}article p{margin:.4rem 0}.menu{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid #ddd;padding:.35rem 0}.status{color:#3e5739;overflow-wrap:anywhere}.problem{border-left:4px solid #a04732}.problem p{color:#742f20}.button{display:inline-block;background:#315438;color:white;padding:.55rem .8rem;border-radius:.35rem;text-decoration:none}
+textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:block;padding:.8rem 0}.menu h2{font-size:1.08rem;margin:.2rem 0}.locales{display:flex;gap:.6rem;align-items:center}
+</style><main>
+<header><h1>{{if or .Admin .Login}}{{.T "Shop admin"}}{{else}}{{.T "Table Orders"}}{{end}}</h1>
+<nav class="locales">{{if or .Admin .Login}}<a href="/">{{.T "Menu"}}</a>{{else}}<a href="/admin">{{.T "Admin"}}</a>{{end}}
+{{if eq .Lang "th"}}<a class="language" href="?lang=en{{if .OrderID}}&amp;id={{.OrderID}}{{end}}" lang="en">English</a>{{else}}<a class="language" href="?lang=th{{if .OrderID}}&amp;id={{.OrderID}}{{end}}" lang="th">ไทย</a>{{end}}</nav></header>
+{{if .ProblemBack}}<article class="problem" role="alert"><p>{{.T .Message}}</p><a class="button" href="{{.ProblemBack}}">{{if .Admin}}{{.T "Back to admin"}}{{else}}{{.T "Back to menu"}}{{end}}</a></article>
+{{else if .OrderID}}<article role="status"><strong>#{{.OrderID}}</strong> {{.T "Order received. Please stay at your table."}}</article><a href="/">{{.T "Back to menu"}}</a>
+{{else}}
+{{if .Message}}<p class="status" role="status">{{.T .Message}}</p>{{end}}
+{{if .Admin}}
+<p>{{.T "Printer"}} · {{.T .Printer}}</p><p class="status">{{.URL}}</p>
+<form method="post" action="/admin/qr"><input type="hidden" name="token" value="{{.Token}}"><button>{{.T "Print customer QR"}}</button></form>
+{{if .WiFiSSID}}<form method="post" action="/admin/wifi-qr"><input type="hidden" name="token" value="{{.Token}}"><label>{{.T "Maintenance Wi-Fi"}} · {{.WiFiSSID}} · {{.T .WiFiState}}</label><button>{{.T "Print maintenance Wi-Fi QR"}}</button></form>{{end}}
+<h2>{{.T "Order totals"}}</h2>
+<article><strong>{{.T "Today (Thailand)"}}</strong><p>{{.Today.Orders}} {{.T "orders"}} · {{.Today.Items}} {{.T "items"}} · ฿{{money .Today.Satang}}</p>
+<strong>{{.T "All time"}}</strong><p>{{.Overall.Orders}} {{.T "orders"}} · {{.Overall.Items}} {{.T "items"}} · ฿{{money .Overall.Satang}}</p></article>
+<h2>{{.T "Menu"}}</h2><p>{{.T "Enter one option per line as name | price."}} {{.T "Prices are added per item."}}</p>
+{{range $id,$item := .Items}}<form method="post" action="/admin/menu"><input type="hidden" name="token" value="{{$.Token}}"><input type="hidden" name="id" value="{{$id}}">
+<label>{{$.T "Item"}} <input name="name" required maxlength="45" value="{{$item.Name}}"></label>
+<label>{{$.T "Price (฿)"}} <input name="price" required inputmode="decimal" value="{{money $item.Satang}}"></label>
+<label>{{$.T "Choices"}} <textarea name="choices" rows="3">{{choices $item.Choices}}</textarea></label>
+<label>{{$.T "Extras"}} <textarea name="extras" rows="2">{{choices $item.Extras}}</textarea></label>
+<label><input type="checkbox" name="active" {{if $item.Active}}checked{{end}}> {{$.T "Available"}}</label><button>{{$.T "Save item"}}</button></form>{{end}}
+<form method="post" action="/admin/menu"><input type="hidden" name="token" value="{{.Token}}">
+<label>{{.T "New item"}} <input name="name" required maxlength="45"></label><label>{{.T "Price (฿)"}} <input name="price" required inputmode="decimal"></label>
+<label>{{.T "Choices"}} <textarea name="choices" rows="3" placeholder="เส้นหมี่ | 0&#10;เส้นเล็ก | 0"></textarea></label>
+<label>{{.T "Extras"}} <textarea name="extras" rows="2" placeholder="พิเศษ | 10"></textarea></label>
+<label><input type="checkbox" name="active" checked> {{.T "Available"}}</label><button>{{.T "Add item"}}</button></form>
+<h2>{{.T "Recent orders"}}</h2>{{range .Orders}}<article><strong>#{{.ID}} · {{$.T "Table"}} {{.Table}}</strong><p>{{$.T .State}}</p>{{range .Lines}}<p>{{.Quantity}} × {{.Name}}{{range .Options}} · {{.}}{{end}}</p>{{end}}</article>{{else}}<p>{{.T "No orders yet."}}</p>{{end}}
+<form method="post" action="/admin/logout"><input type="hidden" name="token" value="{{.Token}}"><button>{{.T "Sign out"}}</button></form>
+{{else if .Login}}
+<form method="post" action="/admin/login"><label>{{.T "Username"}} <input name="username" autocomplete="username" required></label><label>{{.T "Password"}} <input name="password" type="password" autocomplete="current-password" required></label><button>{{.T "Sign in"}}</button></form>
+{{else}}
+{{if .HasMenu}}<form method="post" action="/order"><label>{{.T "Table number"}} <input name="table" required maxlength="8" inputmode="numeric"></label>
+{{range $id,$item := .Items}}{{if $item.Active}}<section class="menu"><h2>{{$item.Name}} · ฿{{money $item.Satang}}</h2>
+<label>{{$.T "Quantity"}} <input aria-label="{{$.T "Quantity"}} · {{$item.Name}}" type="number" min="0" max="20" name="q{{$id}}" value="0"></label>
+{{with $item.Choices}}<label>{{$.T "Choices"}} <select name="c{{$id}}">{{range $i,$choice := .}}<option value="{{$i}}">{{$choice.Name}}{{if $choice.Satang}} (+฿{{money $choice.Satang}}){{end}}</option>{{end}}</select></label>{{end}}
+{{with $item.Extras}}<label>{{$.T "Extras"}} <select name="e{{$id}}"><option value="">{{$.T "None"}}</option>{{range $i,$extra := .}}<option value="{{$i}}">{{$extra.Name}}{{if $extra.Satang}} (+฿{{money $extra.Satang}}){{end}}</option>{{end}}</select></label>{{end}}
+</section>{{end}}{{end}}
+<p><button>{{.T "Place order"}}</button></p></form>{{else}}<p>{{.T "The menu is being prepared."}}</p>{{end}}
+{{end}}{{end}}</main></html>
