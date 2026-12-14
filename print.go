@@ -26,16 +26,13 @@ const paperWidth = 384
 
 var wifiQREscape = strings.NewReplacer(`\`, `\\`, `;`, `\;`, `,`, `\,`, `:`, `\:`, `"`, `\"`)
 
-func maintenanceReceipt(ssid, key, adminPassword string) ([]byte, error) {
+func maintenanceReceipt(ssid, key string) ([]byte, error) {
 	payload := "WIFI:T:WPA;S:" + wifiQREscape.Replace(ssid) + ";P:" + wifiQREscape.Replace(key) + ";;"
 	code, err := qrReceipt(payload)
 	if err != nil {
 		return nil, err
 	}
-	heading := "\x1b@Maintenance Wi-Fi\nNetwork: " + ssid + "\nWi-Fi password: " + key + "\nSSH: 192.168.77.1\n"
-	if adminPassword != "" {
-		heading += "Admin password: " + adminPassword + "\n"
-	}
+	heading := "\x1b@Maintenance Wi-Fi\nNetwork: " + ssid + "\nWiFi/Admin: " + key + "\nSSH: 192.168.77.1\n"
 	label := []byte(heading + "\n")
 	return append(label, code[2:]...), nil
 }
@@ -212,7 +209,6 @@ func (a *App) printNext() {
 	a.Lock()
 	if !a.wifiPrintUntil.IsZero() && !time.Now().Before(a.wifiPrintUntil) {
 		a.wifiPrintUntil = time.Time{}
-		a.wifiPrintPassword = ""
 	}
 	if path == "" {
 		a.lastPrint = "Waiting for USB printer"
@@ -230,7 +226,7 @@ func (a *App) printNext() {
 		}
 	}
 	qr := a.db.QRPending
-	wifiUntil, adminPassword := a.wifiPrintUntil, a.wifiPrintPassword
+	wifiUntil := a.wifiPrintUntil
 	wifi := !qr && !wifiUntil.IsZero() && a.wifiSSID != "" && a.wifiKey != ""
 	if !qr && !wifi && index < 0 {
 		a.Unlock()
@@ -242,7 +238,7 @@ func (a *App) printNext() {
 	if qr {
 		payload, err = customerReceipt(a.publicURL)
 	} else if wifi {
-		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey, adminPassword)
+		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey)
 	} else {
 		payload, err = orderReceipt(order, a.font)
 	}
@@ -293,7 +289,6 @@ func (a *App) printNext() {
 	} else if wifi {
 		if a.wifiPrintUntil == wifiUntil {
 			a.wifiPrintUntil = time.Time{}
-			a.wifiPrintPassword = ""
 		}
 	} else if err != nil {
 		a.db.Orders[index].State = "Check printer — incomplete write"

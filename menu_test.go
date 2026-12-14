@@ -62,21 +62,12 @@ func TestMenuOptionsAndSales(t *testing.T) {
 	}
 }
 
-func TestMaintenanceReceiptOptionalAdminPassword(t *testing.T) {
-	regular, err := maintenanceReceipt("Foodshop-MiFi", "wifi-test-password", "")
+func TestMaintenanceReceiptSharedPassword(t *testing.T) {
+	receipt, err := maintenanceReceipt("Foodshop-MiFi", "wifi-test-password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	operator, err := maintenanceReceipt("Foodshop-MiFi", "wifi-test-password", "admin-test-password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	marker := []byte("Admin password: admin-test-password\n")
-	if bytes.Contains(regular, marker) || !bytes.Contains(operator, marker) {
-		t.Fatal("admin password must print only when provided")
-	}
-	// The bytes after the text header are the Wi-Fi QR. They must be unchanged.
-	if !bytes.Equal(bytes.SplitN(regular, []byte("\n\n"), 2)[1], bytes.SplitN(operator, []byte("\n\n"), 2)[1]) {
-		t.Fatal("the Wi-Fi QR must not include the admin password")
+	if !bytes.Contains(receipt, []byte("WiFi/Admin: wifi-test-password\n")) {
+		t.Fatal("maintenance slip must label the shared password")
 	}
 }

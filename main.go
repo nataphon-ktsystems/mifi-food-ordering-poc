@@ -53,7 +53,6 @@ type App struct {
 	wifiSSID, wifiKey                        string
 	sessions                                 map[string]time.Time
 	lastPrint                                string
-	wifiPrintPassword                        string
 	wifiPrintUntil                           time.Time
 }
 type View struct {
@@ -296,14 +295,6 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusConflict, "A maintenance slip is already queued.")
 				return
 			}
-			password := r.PostForm.Get("admin_password")
-			if password != "" && (strings.ContainsFunc(password, func(r rune) bool {
-				return r < 32 || r > 126
-			}) || bcrypt.CompareHashAndPassword([]byte(a.password), []byte(password)) != nil) {
-				problem(w, r, http.StatusBadRequest, "Enter the current admin password to print it.")
-				return
-			}
-			a.wifiPrintPassword = password
 			a.wifiPrintUntil = time.Now().Add(time.Minute)
 			http.Redirect(w, r, "/admin", http.StatusSeeOther)
 			return

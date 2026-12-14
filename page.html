@@ -12,7 +12,7 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 {{if .Admin}}
 <p>{{.T "Printer"}} · {{.T .Printer}}</p><p class="status">{{.URL}}</p>
 <form method="post" action="/admin/qr"><input type="hidden" name="token" value="{{.Token}}"><button>{{.T "Print customer QR"}}</button></form>
-{{if .WiFiSSID}}<form method="post" action="/admin/wifi-qr"><input type="hidden" name="token" value="{{.Token}}"><label>{{.T "Maintenance Wi-Fi"}} · {{.WiFiSSID}} · {{.T .WiFiState}}</label><label>{{.T "Admin password (optional, printed on slip)"}} <input name="admin_password" type="password" autocomplete="off"></label><button>{{.T "Print maintenance Wi-Fi QR"}}</button></form>{{end}}
+{{if .WiFiSSID}}<form method="post" action="/admin/wifi-qr"><input type="hidden" name="token" value="{{.Token}}"><label>{{.T "Maintenance Wi-Fi"}} · {{.WiFiSSID}} · {{.T .WiFiState}}</label><button>{{.T "Print maintenance Wi-Fi QR"}}</button></form>{{end}}
 <h2>{{.T "Order totals"}}</h2>
 <article><strong>{{.T "Today (Thailand)"}}</strong><p>{{.Today.Orders}} {{.T "orders"}} · {{.Today.Items}} {{.T "items"}} · ฿{{money .Today.Satang}}</p>
 <strong>{{.T "All time"}}</strong><p>{{.Overall.Orders}} {{.T "orders"}} · {{.Overall.Items}} {{.T "items"}} · ฿{{money .Overall.Satang}}</p></article>
