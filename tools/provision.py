@@ -171,8 +171,8 @@ def install(args):
         raise RuntimeError("Invalid provider IPv4 address")
     run(ssh + [f"ip -4 route get {shlex.quote(address)} | grep -q ' dev wwan'"])
 
-    admin = secrets.token_hex(12)
     wifi = secrets.token_hex(9)
+    admin = wifi
     for name, value in (("admin-password", admin), ("wifi-ssid", args.ssid), ("wifi-key", wifi)):
         (out / name).write_text(value + "\n")
     run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "foodshop-management",
@@ -244,7 +244,7 @@ wget -qO /dev/null http://127.0.0.1:8080/
     run(verify + [launch])
     print(f"Menu: https://{public}/")
     print(f"Maintenance Wi-Fi: {args.ssid} (password in {out / 'wifi-key'})")
-    print(f"Admin user: admin (password in {out / 'admin-password'})")
+    print(f"Admin login shares the maintenance Wi-Fi password (in {out / 'admin-password'})")
     print("Factory LED triggers retained. Enable foodshop-leds only after checking the board's LED mapping.")
     finish_command = f"tools/provision.py finish-usb --out {shlex.quote(str(out))}"
     if args.remote_ssh:

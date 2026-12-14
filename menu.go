@@ -106,10 +106,8 @@ func (v View) HasMenu() bool {
 }
 
 var thaiText = map[string]string{
-	"Admin password (optional, printed on slip)":    "รหัสผ่านผู้ดูแล (ไม่บังคับ พิมพ์ลงบนสลิป)",
-	"Enter the current admin password to print it.": "กรุณาใส่รหัสผ่านผู้ดูแลปัจจุบันเพื่อพิมพ์ลงบนสลิป",
-	"A maintenance slip is already queued.":         "มีสลิปสำหรับดูแลเครื่องรอพิมพ์อยู่แล้ว",
-	"Sign-in failed. Check your password.":          "เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสผ่าน",
+	"A maintenance slip is already queued.": "มีสลิปสำหรับดูแลเครื่องรอพิมพ์อยู่แล้ว",
+	"Sign-in failed. Check your password.":  "เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสผ่าน",
 
 	"Table Orders":  "สั่งอาหาร",
 	"Shop admin":    "จัดการร้าน",

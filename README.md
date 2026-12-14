@@ -47,11 +47,10 @@ and removes the temporary plaintext tar on exit.
 ```
 
 Open the address in `.handoff-private/public-url` and sign in with
-`admin-password`. The admin page only asks for the password. The maintenance
-slip prints the hotspot name, Wi-Fi password, and local SSH address. Enter the
-current admin password in the optional print field to put it on the same slip.
-The Wi-Fi QR carries only Wi-Fi credentials. Keep the slip with the operator. The hotspot is for local
-maintenance at `192.168.77.1`; it does not forward client traffic to the SIM.
+`admin-password`. The admin page only asks for the password, which is shared with the
+maintenance Wi-Fi. The slip prints the hotspot name, shared password, and
+local SSH address. Anyone with the Wi-Fi QR can also sign in to the admin site.
+Keep the slip with the operator.
 
 - On the maintenance Wi-Fi, run `./handoff/ssh-mifi --local`.
 - To enable remote maintenance on a device with matching handoff files, join
@@ -66,15 +65,14 @@ maintenance at `192.168.77.1`; it does not forward client traffic to the SIM.
 
 ### What is secret?
 
-The handoff archive contains **three secrets**. Three further types of secret
+The handoff archive contains **two distinct secrets**. Three further types of secret
 material stay outside it.
 
 | Secret | Where it lives | What it controls |
 | --- | --- | --- |
-| Admin password | Encrypted archive as `admin-password`; the device stores a bcrypt hash | Editing the menu and using admin tools |
-| Maintenance WPA2 password | Encrypted archive as `wifi-key`; also in the device Wi-Fi config | Joining the local maintenance network |
+| Shared maintenance Wi-Fi and admin password | Encrypted archive as `wifi-key` and `admin-password`; the device keeps an admin bcrypt hash | Joining maintenance Wi-Fi and using admin tools |
 | Management SSH private key | Encrypted archive as `management`; its public half is authorized on the MiFi | Key-only SSH access |
-| Archive passphrase | Separate from Git and the archive | Decrypting the three handoff secrets |
+| Archive passphrase | Separate from Git and the archive | Decrypting the handoff secrets |
 | srv.us tunnel private key | Device only at `/etc/foodshop/tunnel.key` unless backed up privately | Ownership of the assigned public menu and remote SSH hostnames |
 | Dropbear SSH host private key(s) | Device only under `/etc/dropbear/` | Proving the device's SSH identity to the client |
 
@@ -130,8 +128,7 @@ firmware and partition layout. It is not an OEM conversion tool.
      --out .units/shop-01 --remote-ssh
    ```
 
-   This checks the board and SIM route, builds the app, generates the admin,
-   hotspot, and device credentials, verifies the new tunnel announcements,
+   This checks the board and SIM route, builds the app, generates the shared admin and hotspot password and the device credentials, verifies the new tunnel announcements,
    and enables the maintenance AP. Keep `.units/shop-01` private and back it
    up. The result is a **new URL**. Print new slips rather than reusing an
    ordering QR from the retired kit. Omit `--remote-ssh` if only local
@@ -219,7 +216,7 @@ Set the executable files to mode `0755` and make `/etc/foodshop` root-only
 
 ### 3. Configure and verify each unit
 
-1. Generate a new admin password, maintenance WPA2 password, and management
+1. Generate a new shared admin and maintenance WPA2 password and a management
    SSH identity for a new unit. Pipe the exact admin password bytes with no
    trailing newline into `/usr/bin/foodshop hash` and save the result as
    `/etc/foodshop/admin.hash` (`0600`). Add the management public key to
