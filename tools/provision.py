@@ -262,12 +262,14 @@ found=0
 for i in 1 2 3 4 5; do
     for usb in /sys/bus/usb/devices/*; do
         [ -r "$usb/idVendor" ] && [ -r "$usb/idProduct" ] || continue
-        if [ "$(cat "$usb/idVendor"):$(cat "$usb/idProduct")" = 0483:070b ]; then found=1; fi
+        case "$(cat "$usb/idVendor"):$(cat "$usb/idProduct")" in
+            0483:070b|0416:5011) found=1 ;;
+        esac
     done
     [ "$found" = 0 ] || break
     sleep 1
 done
-[ "$found" = 1 ] || { echo 'Supported printer 0483:070b did not enumerate' >&2; exit 1; }
+[ "$found" = 1 ] || { echo 'Supported USB printer did not enumerate' >&2; exit 1; }
 /etc/init.d/usb-gadget disable
 touch /etc/foodshop/host.enabled
 sync

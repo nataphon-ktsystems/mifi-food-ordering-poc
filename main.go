@@ -42,9 +42,11 @@ type Order struct {
 	Created time.Time
 }
 type Database struct {
-	Items     []Item
-	Orders    []Order
-	QRPending bool
+	Items                              []Item
+	Orders                             []Order
+	QRPending                          bool
+	Provisioning, ProvisionSlipPending bool
+	QCPassed                           string
 }
 type App struct {
 	sync.Mutex
@@ -54,6 +56,8 @@ type App struct {
 	sessions                                 map[string]time.Time
 	lastPrint                                string
 	wifiPrintUntil                           time.Time
+	cutPaper                                 bool
+	printInFlight                            bool
 }
 type View struct {
 	Items                            []Item
@@ -63,6 +67,7 @@ type View struct {
 	ProblemBack, WiFiSSID, WiFiState string
 	Lang, OrderID                    string
 	Today, Overall                   Sales
+	QCChecks                         []string
 }
 
 //go:embed page.html
@@ -228,7 +233,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			msg = "Waiting for USB printer"
 		}
 		today, overall := sales(a.db.Orders, time.Now())
-		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState()})
+		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState(), QCChecks: checksFor(a.db.Provisioning, a.cutPaper)})
 	case r.Method == "POST" && r.URL.Path == "/order":
 		table := strings.TrimSpace(r.PostForm.Get("table"))
 		if !clean(table, 8) || strings.Trim(table, "0123456789") != "" {
@@ -278,6 +283,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		before := a.db
 		before.Items = append([]Item(nil), a.db.Items...)
 		switch r.URL.Path {
+		case "/admin/finish-provisioning":
+			a.finishProvisioning(w, r, before)
+			return
 		case "/admin/logout":
 			delete(a.sessions, token)
 		case "/admin/qr":
@@ -346,6 +354,12 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "initialize-provisioning" {
+		if err := initializeProvisioning(os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "sample-receipt" {
 		sample := Order{ID: 1, Table: "7", Lines: []Line{{Name: "ข้าวผัดกุ้ง", Satang: 6500, Quantity: 2, Options: []string{"พิเศษ"}}, {Name: "น้ำเปล่า", Satang: 1000, Quantity: 1}}}
 		data, err := orderReceipt(sample, os.Args[2])
@@ -388,6 +402,11 @@ func main() {
 		url = strings.TrimSpace(string(b))
 	}
 	a := &App{path: filepath.Join(dir, "orders.json"), password: strings.TrimSpace(string(hash)), publicURL: url, printer: os.Getenv("SHOP_PRINTER"), font: filepath.Join(dir, "Thai.ttf"), sessions: make(map[string]time.Time)}
+	if _, err := os.Stat(filepath.Join(dir, "printer-cut.enabled")); err == nil {
+		a.cutPaper = true
+	} else if !os.IsNotExist(err) {
+		log.Fatal(err)
+	}
 	if ssid, e := os.ReadFile(filepath.Join(dir, "wifi-ssid")); e == nil {
 		if key, e := os.ReadFile(filepath.Join(dir, "wifi-key")); e == nil {
 			a.wifiSSID = strings.TrimSpace(string(ssid))

@@ -5,6 +5,10 @@ STOP=15
 USE_PROCD=1
 
 start_service() {
+	if [ -f /etc/foodshop/firstboot.pending ]; then
+		/usr/libexec/foodshop-firstboot || return 1
+	fi
+
 	procd_open_instance app
 	procd_set_param command /usr/bin/foodshop
 	procd_set_param env SHOP_DIR=/etc/foodshop

@@ -13,6 +13,13 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 <p>{{.T "Printer"}} · {{.T .Printer}}</p><p class="status">{{.URL}}</p>
 <form method="post" action="/admin/qr"><input type="hidden" name="token" value="{{.Token}}"><button>{{.T "Print customer QR"}}</button></form>
 {{if .WiFiSSID}}<form method="post" action="/admin/wifi-qr"><input type="hidden" name="token" value="{{.Token}}"><label>{{.T "Maintenance Wi-Fi"}} · {{.WiFiSSID}} · {{.T .WiFiState}}</label><button>{{.T "Print maintenance Wi-Fi QR"}}</button></form>{{end}}
+{{if .QCChecks}}<form method="post" action="/admin/finish-provisioning">
+<input type="hidden" name="token" value="{{.Token}}">
+<h2>{{.T "Provisioning checks"}}</h2>
+{{range .QCChecks}}<label><input type="checkbox" name="{{.}}" required> {{$.T .}}</label>{{end}}
+<p>{{.T "Finishing erases test menu items, orders, and queued slips and signs out all admin sessions."}}</p>
+<button>{{.T "Finish provisioning"}}</button>
+</form>{{end}}
 <h2>{{.T "Order totals"}}</h2>
 <article><strong>{{.T "Today (Thailand)"}}</strong><p>{{.Today.Orders}} {{.T "orders"}} · {{.Today.Items}} {{.T "items"}} · ฿{{money .Today.Satang}}</p>
 <strong>{{.T "All time"}}</strong><p>{{.Overall.Orders}} {{.T "orders"}} · {{.Overall.Items}} {{.T "items"}} · ฿{{money .Overall.Satang}}</p></article>

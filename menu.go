@@ -106,6 +106,18 @@ func (v View) HasMenu() bool {
 }
 
 var thaiText = map[string]string{
+	"Receipts and QR slips printed correctly":         "พิมพ์ใบออเดอร์และสลิป QR ได้ถูกต้อง",
+	"Provisioning checks":                             "รายการตรวจสอบก่อนส่งมอบ",
+	"Cold boot on shipping power supply and cables":   "เปิดเครื่องจากสถานะปิดด้วยแหล่งจ่ายไฟและสายที่จะส่งมอบ",
+	"LTE and public ordering page work":               "LTE และหน้าสั่งอาหารสาธารณะใช้งานได้",
+	"Maintenance Wi-Fi and admin QR work":             "Wi-Fi สำหรับดูแลเครื่องและ QR เข้าหน้าจัดการใช้งานได้",
+	"Thai order, options and totals verified":         "ตรวจสอบออเดอร์ภาษาไทย ตัวเลือก และยอดรวมแล้ว",
+	"Receipts and QR slips printed and cut correctly": "พิมพ์และตัดใบออเดอร์และสลิป QR ได้ถูกต้อง",
+	"Finishing erases test menu items, orders, and queued slips and signs out all admin sessions.": "เมื่อเสร็จสิ้น ระบบจะลบเมนูทดสอบ ออเดอร์ และสลิปที่รอพิมพ์ และออกจากระบบทุกเซสชัน",
+	"Finish provisioning":                                 "เสร็จสิ้นการเตรียมเครื่อง",
+	"Provisioning is closed or a print is in progress.":   "การเตรียมเครื่องสิ้นสุดแล้ว หรือเครื่องกำลังพิมพ์",
+	"Complete every provisioning check before finishing.": "กรุณาตรวจสอบให้ครบทุกข้อก่อนเสร็จสิ้น",
+
 	"A maintenance slip is already queued.": "มีสลิปสำหรับดูแลเครื่องรอพิมพ์อยู่แล้ว",
 	"Sign-in failed. Check your password.":  "เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสผ่าน",
 
