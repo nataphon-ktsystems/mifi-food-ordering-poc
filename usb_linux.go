@@ -44,7 +44,8 @@ func usbValue(dir, name string, base int) uint32 {
 func usbPrinterPath() string {
 	devices, _ := filepath.Glob("/sys/bus/usb/devices/*")
 	for _, dev := range devices {
-		if usbValue(dev, "idVendor", 16) == 0x0483 && usbValue(dev, "idProduct", 16) == 0x070b {
+		vendor, product := usbValue(dev, "idVendor", 16), usbValue(dev, "idProduct", 16)
+		if (vendor == 0x0483 && product == 0x070b) || (vendor == 0x0416 && product == 0x5011) {
 			return "usb:" + dev
 		}
 	}

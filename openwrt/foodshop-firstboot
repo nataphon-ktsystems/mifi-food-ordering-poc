@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+base=/etc/foodshop
+umask 077
+/usr/bin/foodshop initialize-provisioning "$base"
+
+mkdir -p /etc/dropbear
+if [ ! -s /etc/dropbear/dropbear_ed25519_host_key ]; then
+    dropbearkey -t ed25519 -f /etc/dropbear/dropbear_ed25519_host_key
+fi
+cp "$base/provisioner.pub" /etc/dropbear/authorized_keys
+chmod 0600 /etc/dropbear/authorized_keys
+uci set dropbear.main.PasswordAuth=off
+uci set dropbear.main.RootPasswordAuth=off
+uci commit dropbear
+/etc/init.d/dropbear restart
+
+/usr/libexec/foodshop-ap-setup
+/etc/init.d/usb-gadget disable
+touch "$base/host.enabled" "$base/tunnel.enabled" "$base/remote-ssh.enabled"
+sync
+mv "$base/firstboot.pending" "$base/firstboot.done"
+sync

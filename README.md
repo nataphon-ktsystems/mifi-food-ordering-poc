@@ -157,7 +157,7 @@ firmware and partition layout. It is not an OEM conversion tool.
 
    For local-only kits, join the maintenance AP and omit `--remote`.
    The command persists host mode only after the supported printer
-   (`0483:070b`) enumerates. Print the two QRs and a test order and cold-boot
+   (`0483:070b` or `0416:5011`) enumerates. Print the two QRs and a test order and cold-boot
    once before handing it over.
 
 ### 1. Identify, back up, and flash
@@ -258,6 +258,54 @@ the existing tunnel private key before retiring the old unit. Restore that
 key only to the replacement, with the old tunnel stopped, if you need its
 printed customer QR to keep working. A **second kit** gets a fresh tunnel key
 and URL. Each shop should have its own admin, hotspot, and maintenance access.
+
+## Provisioning image and QC
+
+Build a Foodshop files overlay for the matching UZ801 v3 OpenWrt image.
+Use the same overlay for units with the same hardware options.
+
+```sh
+python3 tools/build-provisioning-overlay.py --out /tmp/foodshop-files \
+  --provisioner-key ~/.ssh/id_ed25519.pub --sim-enable
+```
+
+The output is an OpenWrt ImageBuilder `FILES` directory. Use a base build
+with the board's modem, Wi-Fi, USB host, Dropbear, and UCI configuration.
+Pass `--cut` only for a verified ESC/POS cutter. The overlay includes the
+provisioner's public key and the verified relay host key. On first boot,
+the device generates its own shared password, tunnel key, and SSH host key.
+
+The device queues a private maintenance slip with the unit ID, Wi-Fi and
+admin QR codes, shared password, and paper QC checklist. Scan the admin QR,
+perform the real checks, and mark each one in the admin panel. **Finish
+provisioning** clears test menu items, orders, pending slips, and active
+web sessions. It records a QC timestamp and keeps the existing URL, keys,
+and hardware configuration. If a print is in progress, wait for it to finish
+before completing provisioning.
+
+### HMUF02-V5 (UF05)
+
+The factory Android unit uses an OEM partition layout. Confirm the PCB
+marking, then use the board-specific `generic-hmuf02v5` OpenWrt build.
+The XIDOL/HiMI factory product name is used across several devices. On this
+unit the confirmed OpenWrt board is `hmuf02v5,250605v0s`. The tested base is
+25.12.6-r9. Back up the full original eMMC privately, verify its partition
+table and radio blobs, and use the release's factory migration procedure.
+[HMUF02-V5 OpenWrt release](https://github.com/akbar-npj/msm8916-openwrt/releases/tag/v25.12.6-r9)
+
+For a UF05 with the POS80 and verified LED mapping, build the overlay with
+`--cut --leds`. This variant uses the SIM configuration in its board-specific
+firmware. The USB Ethernet management address before provisioning is
+`192.168.8.1`; the maintenance hotspot uses `192.168.77.1` after provisioning.
+Verify LTE before switching from USB management to printer host mode.
+
+## Automatic receipt cutting
+
+For a USB printer verified to support the ESC/POS feed-and-partial-cut command
+(`GS V 66 0`), create `/etc/foodshop/printer-cut.enabled` and restart Foodshop.
+The app sends one cut after each completed print job, including the maintenance
+slip with both QR codes. Delete the file and restart Foodshop to turn cutting off.
+Test the command with the physical printer before shipping.
 
 ## Pilot and production readiness
 

@@ -248,18 +248,33 @@ func (a *App) printNext() {
 	}
 	qr := a.db.QRPending
 	wifiUntil := a.wifiPrintUntil
-	wifi := !qr && !wifiUntil.IsZero() && a.wifiSSID != "" && a.wifiKey != ""
+	provisionSlip := a.db.Provisioning
+	autoSlip := provisionSlip && a.db.ProvisionSlipPending
+	wifi := !qr && (autoSlip || !wifiUntil.IsZero()) && a.wifiSSID != "" && a.wifiKey != ""
 	if !qr && !wifi && index < 0 {
 		a.Unlock()
 		return
 	}
+	a.printInFlight = true
 	a.Unlock()
+	defer func() { a.Lock(); a.printInFlight = false; a.Unlock() }()
 	var payload []byte
 	var err error
 	if qr {
 		payload, err = customerReceipt(a.publicURL)
 	} else if wifi {
 		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey, a.publicURL)
+		if provisionSlip && err == nil {
+			payload = append(payload, "QC CHECKLIST\nUnit: "+a.wifiSSID+"\n"...)
+			for _, check := range []string{"Cold boot on shipping power", "LTE and public ordering page", "Wi-Fi and admin QR", "Thai order, options and totals"} {
+				payload = append(payload, "[ ] "+check+"\n"...)
+			}
+			payload = append(payload, "[ ] Physical print and scan\n"...)
+			if a.cutPaper {
+				payload = append(payload, "[ ] Automatic paper cut\n"...)
+			}
+			payload = append(payload, '\n', '\n', '\n')
+		}
 	} else {
 		payload, err = orderReceipt(order, a.font)
 	}
@@ -269,6 +284,10 @@ func (a *App) printNext() {
 		a.Unlock()
 		log.Print(err)
 		return
+	}
+	if a.cutPaper {
+		// ESC/POS GS V 66 0 feeds to the cutter and performs a partial cut.
+		payload = append(payload, 0x1d, 0x56, 66, 0)
 	}
 	var printer io.WriteCloser
 	if strings.HasPrefix(path, "usb:") {
@@ -308,6 +327,7 @@ func (a *App) printNext() {
 	if qr {
 		a.db.QRPending = false
 	} else if wifi {
+		a.db.ProvisionSlipPending = false
 		if a.wifiPrintUntil == wifiUntil {
 			a.wifiPrintUntil = time.Time{}
 		}
