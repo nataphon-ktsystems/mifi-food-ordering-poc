@@ -106,8 +106,11 @@ func (v View) HasMenu() bool {
 }
 
 var thaiText = map[string]string{
-	"Store name":      "ชื่อร้าน",
-	"Save store name": "บันทึกชื่อร้าน",
+	"Table number (optional)":                      "หมายเลขโต๊ะ (ไม่บังคับ)",
+	"A customer QR slip is already queued.":        "มี QR สั่งอาหารรอพิมพ์อยู่แล้ว",
+	"This table QR is no longer valid.":            "QR สำหรับโต๊ะนี้ใช้ไม่ได้แล้ว",
+	"Store name":                                   "ชื่อร้าน",
+	"Save store name":                              "บันทึกชื่อร้าน",
 	"Enter a store name of at most 80 characters.": "กรุณาระบุชื่อร้านไม่เกิน 80 ตัวอักษร",
 	"Increase quantity":                            "เพิ่มจำนวน",
 	"Decrease quantity":                            "ลดจำนวน",

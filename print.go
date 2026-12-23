@@ -58,12 +58,15 @@ func maintenanceReceipt(ssid, key, publicURL string) ([]byte, error) {
 	return append(slip, admin[2:]...), nil
 }
 
-func customerReceipt(url string) ([]byte, error) {
+func customerReceipt(url, table string) ([]byte, error) {
 	code, err := qrReceipt(url)
 	if err != nil {
 		return nil, err
 	}
 	label := []byte("\x1b@Scan to order\nOpen the menu with your camera.\n\n")
+	if table != "" {
+		label = append(label, "Table "+table+"\n\n"...)
+	}
 	return append(label, code[2:]...), nil
 }
 
@@ -256,6 +259,8 @@ func (a *App) printNext() {
 		}
 	}
 	qr := a.db.QRPending
+	tableLink := a.db.QRTableLink
+	table := a.db.TableLinks[tableLink]
 	wifiUntil := a.wifiPrintUntil
 	provisionSlip := a.db.Provisioning
 	autoSlip := provisionSlip && a.db.ProvisionSlipPending
@@ -270,7 +275,20 @@ func (a *App) printNext() {
 	var payload []byte
 	var err error
 	if qr {
-		payload, err = customerReceipt(a.publicURL)
+		target := a.publicURL
+		if tableLink != "" {
+			var parsed *url.URL
+			parsed, err = url.Parse(target)
+			if err == nil {
+				query := parsed.Query()
+				query.Set("table_qr", tableLink)
+				parsed.RawQuery = query.Encode()
+				target = parsed.String()
+			}
+		}
+		if err == nil {
+			payload, err = customerReceipt(target, table)
+		}
 	} else if wifi {
 		payload, err = maintenanceReceipt(a.wifiSSID, a.wifiKey, a.publicURL)
 		if provisionSlip && err == nil {
@@ -335,6 +353,7 @@ func (a *App) printNext() {
 	defer a.Unlock()
 	if qr {
 		a.db.QRPending = false
+		a.db.QRTableLink = ""
 	} else if wifi {
 		a.db.ProvisionSlipPending = false
 		if a.wifiPrintUntil == wifiUntil {

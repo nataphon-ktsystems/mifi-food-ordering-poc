@@ -10,7 +10,9 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,7 +48,9 @@ type Order struct {
 	Created time.Time
 }
 type Database struct {
-	StoreName                          string `json:",omitempty"`
+	TableLinks                         map[string]string `json:",omitempty"`
+	QRTableLink                        string            `json:",omitempty"`
+	StoreName                          string            `json:",omitempty"`
 	Items                              []Item
 	Orders                             []Order
 	QRPending                          bool
@@ -65,6 +69,7 @@ type App struct {
 	printInFlight                            bool
 }
 type View struct {
+	Table, TableLink                 string
 	StoreName                        string
 	Items                            []Item
 	Orders                           []Order
@@ -125,6 +130,8 @@ func problem(w http.ResponseWriter, r *http.Request, status int, message string)
 	back := "/"
 	if admin {
 		back = "/admin"
+	} else if link := r.URL.Query().Get("table_qr"); link != "" {
+		back = "/?table_qr=" + url.QueryEscape(link)
 	}
 	renderStatus(w, status, View{Lang: viewLanguage(r), Admin: admin, Message: message, ProblemBack: back})
 }
@@ -139,6 +146,8 @@ func wifiState() string {
 	}
 	return "Offline"
 }
+func validTable(table string) bool { return clean(table, 8) && strings.Trim(table, "0123456789") == "" }
+
 func clean(s string, max int) bool {
 	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {
 		return false
@@ -220,11 +229,17 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	a.Lock()
 	defer a.Unlock()
 	admin := time.Now().Before(a.sessions[token])
+	tableLink := r.URL.Query().Get("table_qr")
+	lockedTable := a.db.TableLinks[tableLink]
+	if tableLink != "" && lockedTable == "" {
+		renderStatus(w, http.StatusBadRequest, View{Lang: viewLanguage(r), Message: "This table QR is no longer valid.", ProblemBack: "/"})
+		return
+	}
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/":
-		render(w, View{Lang: viewLanguage(r), Items: a.db.Items, StoreName: a.db.StoreName})
+		render(w, View{Lang: viewLanguage(r), Items: a.db.Items, Table: lockedTable, TableLink: tableLink, StoreName: a.db.StoreName})
 	case r.Method == "GET" && r.URL.Path == "/placed":
-		render(w, View{Lang: viewLanguage(r), StoreName: a.db.StoreName, OrderID: r.URL.Query().Get("id")})
+		render(w, View{Lang: viewLanguage(r), StoreName: a.db.StoreName, Table: lockedTable, TableLink: tableLink, OrderID: r.URL.Query().Get("id")})
 	case r.Method == "GET" && r.URL.Path == "/admin":
 		if !admin {
 			render(w, View{Lang: viewLanguage(r), Login: true})
@@ -242,7 +257,10 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, StoreName: a.db.StoreName, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState(), QCChecks: checksFor(a.db.Provisioning, a.cutPaper)})
 	case r.Method == "POST" && r.URL.Path == "/order":
 		table := strings.TrimSpace(r.PostForm.Get("table"))
-		if !clean(table, 8) || strings.Trim(table, "0123456789") != "" {
+		if lockedTable != "" {
+			table = lockedTable
+		}
+		if !validTable(table) {
 			problem(w, r, http.StatusBadRequest, "Enter a table number.")
 			return
 		}
@@ -285,7 +303,11 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			problem(w, r, 503, "Could not save order")
 			return
 		}
-		http.Redirect(w, r, fmt.Sprintf("/placed?id=%d", order.ID), 303)
+		location := fmt.Sprintf("/placed?id=%d", order.ID)
+		if tableLink != "" {
+			location += "&table_qr=" + url.QueryEscape(tableLink)
+		}
+		http.Redirect(w, r, location, 303)
 	case r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/admin/"):
 		if !admin || subtle.ConstantTimeCompare([]byte(token), []byte(r.PostForm.Get("token"))) != 1 {
 			problem(w, r, 403, "Sign in again")
@@ -319,6 +341,38 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusBadRequest, "Public URL is not configured.")
 				return
 			}
+			if a.db.QRPending {
+				problem(w, r, http.StatusConflict, "A customer QR slip is already queued.")
+				return
+			}
+			table := strings.TrimSpace(r.PostForm.Get("table"))
+			link := ""
+			if table != "" {
+				if !validTable(table) {
+					problem(w, r, http.StatusBadRequest, "Enter a table number.")
+					return
+				}
+				for key, value := range a.db.TableLinks {
+					if value == table {
+						link = key
+						break
+					}
+				}
+				if link == "" {
+					var key [16]byte
+					if _, err := rand.Read(key[:]); err != nil {
+						problem(w, r, http.StatusServiceUnavailable, "Could not save change")
+						return
+					}
+					link = hex.EncodeToString(key[:])
+					a.db.TableLinks = maps.Clone(a.db.TableLinks)
+					if a.db.TableLinks == nil {
+						a.db.TableLinks = make(map[string]string)
+					}
+					a.db.TableLinks[link] = table
+				}
+			}
+			a.db.QRTableLink = link
 			a.db.QRPending = true
 		case "/admin/wifi-qr":
 			if a.wifiSSID == "" || a.wifiKey == "" {

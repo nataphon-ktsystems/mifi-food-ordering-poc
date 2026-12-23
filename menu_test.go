@@ -127,3 +127,27 @@ func TestBoiledNoodleSelections(t *testing.T) {
 		t.Fatal("ordinary extras allowed more than one selection")
 	}
 }
+
+func TestTableQRLocksSubmittedTable(t *testing.T) {
+	app := App{
+		path: filepath.Join(t.TempDir(), "orders.json"),
+		db: Database{
+			TableLinks: map[string]string{"table-token": "12"},
+			Items:      []Item{{Name: "Noodles", Satang: 8900, Active: true}},
+		},
+	}
+	view := httptest.NewRecorder()
+	app.serve(view, httptest.NewRequest(http.MethodGet, "/?table_qr=table-token", nil))
+	if view.Code != http.StatusOK || strings.Contains(view.Body.String(), `name="table"`) ||
+		!strings.Contains(view.Body.String(), `action="/order?table_qr=table-token"`) {
+		t.Fatal("table QR did not render a locked order form")
+	}
+	form := url.Values{"table": {"99"}, "q0": {"1"}}
+	request := httptest.NewRequest(http.MethodPost, "/order?table_qr=table-token", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	app.serve(response, request)
+	if response.Code != http.StatusSeeOther || len(app.db.Orders) != 1 || app.db.Orders[0].Table != "12" {
+		t.Fatal("order did not retain the QR's table")
+	}
+}

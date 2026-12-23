@@ -4,9 +4,9 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 </style><main>
 <header><h1>{{if or .Admin .Login}}{{.T "Shop admin"}}{{else if .StoreName}}{{.StoreName}}{{else}}{{.T "Table Orders"}}{{end}}</h1>
 <nav class="locales">{{if or .Admin .Login}}<a href="/">{{.T "Menu"}}</a>{{else}}<a href="/admin">{{.T "Admin"}}</a>{{end}}
-{{if eq .Lang "th"}}<a class="language" href="?lang=en{{if .OrderID}}&amp;id={{.OrderID}}{{end}}" lang="en">English</a>{{else}}<a class="language" href="?lang=th{{if .OrderID}}&amp;id={{.OrderID}}{{end}}" lang="th">ไทย</a>{{end}}</nav></header>
+{{if eq .Lang "th"}}<a class="language" href="?lang=en{{if .OrderID}}&amp;id={{.OrderID}}{{end}}{{if .TableLink}}&amp;table_qr={{.TableLink}}{{end}}" lang="en">English</a>{{else}}<a class="language" href="?lang=th{{if .OrderID}}&amp;id={{.OrderID}}{{end}}{{if .TableLink}}&amp;table_qr={{.TableLink}}{{end}}" lang="th">ไทย</a>{{end}}</nav></header>
 {{if .ProblemBack}}<article class="problem" role="alert"><p>{{.T .Message}}</p><a class="button" href="{{.ProblemBack}}">{{if .Admin}}{{.T "Back to admin"}}{{else}}{{.T "Back to menu"}}{{end}}</a></article>
-{{else if .OrderID}}<article role="status"><strong>#{{.OrderID}}</strong> {{.T "Order received. Please stay at your table."}}</article><a href="/">{{.T "Back to menu"}}</a>
+{{else if .OrderID}}<article role="status"><strong>#{{.OrderID}}</strong> {{.T "Order received. Please stay at your table."}}</article><a href="/{{if .TableLink}}?table_qr={{.TableLink}}{{end}}">{{.T "Back to menu"}}</a>
 {{else}}
 {{if .Message}}<p class="status" role="status">{{.T .Message}}</p>{{end}}
 {{if .Admin}}
@@ -16,7 +16,7 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 <button>{{.T "Save store name"}}</button>
 </form>
 <p>{{.T "Printer"}} · {{.T .Printer}}</p><p class="status">{{.URL}}</p>
-<form method="post" action="/admin/qr"><input type="hidden" name="token" value="{{.Token}}"><button>{{.T "Print customer QR"}}</button></form>
+<form method="post" action="/admin/qr"><input type="hidden" name="token" value="{{.Token}}"><label>{{.T "Table number (optional)"}} <input name="table" maxlength="8" inputmode="numeric" pattern="[0-9]{1,8}"></label><button>{{.T "Print customer QR"}}</button></form>
 {{if .WiFiSSID}}<form method="post" action="/admin/wifi-qr"><input type="hidden" name="token" value="{{.Token}}"><label>{{.T "Maintenance Wi-Fi"}} · {{.WiFiSSID}} · {{.T .WiFiState}}</label><button>{{.T "Print maintenance Wi-Fi QR"}}</button></form>{{end}}
 {{if .QCChecks}}<form method="post" action="/admin/finish-provisioning">
 <input type="hidden" name="token" value="{{.Token}}">
@@ -47,7 +47,7 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 {{else if .Login}}
 <form method="post" action="/admin/login"><label>{{.T "Password"}} <input id="admin-password" name="password" type="password" autocomplete="current-password" required></label><button>{{.T "Sign in"}}</button></form>
 {{else}}
-{{if .HasMenu}}<form method="post" action="/order"><label>{{.T "Table number"}} <input name="table" required maxlength="8" inputmode="numeric"></label>
+{{if .HasMenu}}<form method="post" action="/order{{if .TableLink}}?table_qr={{.TableLink}}{{end}}">{{if .Table}}<p><strong>{{.T "Table"}} {{.Table}}</strong></p>{{else}}<label>{{.T "Table number"}} <input name="table" required maxlength="8" inputmode="numeric"></label>{{end}}
 {{$groups := .MenuGroups}}
 {{if gt (len $groups) 1}}<nav aria-label="{{.T "Category"}}">{{range $groupID,$group := $groups}}<a style="display:inline-block;margin:.35rem" href="#category-{{$groupID}}">{{or $group.Name ($.T "Menu")}}</a>{{end}}</nav>{{end}}
 {{range $groupID,$group := $groups}}<section id="category-{{$groupID}}">{{if $group.Name}}<h2>{{$group.Name}}</h2>{{else if gt (len $groups) 1}}<h2>{{$.T "Menu"}}</h2>{{end}}
