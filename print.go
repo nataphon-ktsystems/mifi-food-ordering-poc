@@ -190,6 +190,15 @@ func orderReceipt(o Order, fontFile string) ([]byte, error) {
 		for _, option := range line.Options {
 			lines = append(lines, "    + "+option)
 		}
+		if line.Note != "" {
+			lines = append(lines, "    คำขอเพิ่มเติม")
+			note := []rune(line.Note)
+			for len(note) > 0 {
+				end := min(len(note), 16)
+				lines = append(lines, "    "+string(note[:end]))
+				note = note[end:]
+			}
+		}
 		lines = append(lines, fmt.Sprintf("    %d.%02d THB", sum/100, sum%100))
 	}
 	lines = append(lines, "--------------------------------", fmt.Sprintf("Total %d.%02d THB", total/100, total%100))

@@ -86,3 +86,44 @@ func TestMaintenanceAdminURLKeepsPasswordInFragment(t *testing.T) {
 		t.Fatal("admin code must keep the password out of the HTTP request")
 	}
 }
+
+func TestGroupedMenuKeepsOrderFormIndexes(t *testing.T) {
+	app := App{db: Database{StoreName: "เชง ลูกชิ้นปลาเยาวราช", Items: []Item{
+		{Name: "ปลา", Category: "เส้นปลา", Active: true},
+		{Name: "น้ำ", Category: "เครื่องดื่ม", Active: true},
+		{Name: "ปลาแห้ง", Category: "เส้นปลา", Active: true},
+		{Name: "ซ่อน", Category: "เมนูหมด"},
+	}}}
+	response := httptest.NewRecorder()
+	app.serve(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := response.Body.String()
+	for _, expected := range []string{"เชง ลูกชิ้นปลาเยาวราช", `href="#category-1"`, `name="q2"`, "mailto:contact@ktsystems.cc"} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("missing %q", expected)
+		}
+	}
+	if fish, drinks := strings.Index(body, `name="q2"`), strings.Index(body, `name="q1"`); fish < 0 || drinks < fish {
+		t.Error("repeated category was not grouped")
+	}
+	if strings.Contains(body, "เมนูหมด") {
+		t.Error("inactive category rendered")
+	}
+}
+
+func TestBoiledNoodleSelections(t *testing.T) {
+	item := Item{ExtraMax: 10, Extras: []Option{
+		{Name: "หมี่", Satang: 2000},
+		{Name: "มาม่า", Satang: 1500},
+	}}
+	line := Line{Satang: 1500}
+	if !addExtras(&line, item, []string{"0", "1"}) || line.Satang != 5000 {
+		t.Fatalf("wrong price for two selections: %+v", line)
+	}
+	if addExtras(&Line{}, item, []string{"0", "00"}) {
+		t.Fatal("duplicate selection accepted")
+	}
+	item.ExtraMax = 0
+	if addExtras(&Line{}, item, []string{"0", "1"}) {
+		t.Fatal("ordinary extras allowed more than one selection")
+	}
+}

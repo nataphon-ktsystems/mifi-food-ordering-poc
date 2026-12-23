@@ -24,6 +24,9 @@ import (
 )
 
 type Item struct {
+	ExtraLabel      string `json:",omitempty"`
+	ExtraMax        int    `json:",omitempty"`
+	Category        string `json:",omitempty"`
 	Name            string
 	Satang          int
 	Active          bool
@@ -33,6 +36,7 @@ type Line struct {
 	Name             string
 	Satang, Quantity int
 	Options          []string
+	Note             string `json:",omitempty"`
 }
 type Order struct {
 	ID      int
@@ -42,6 +46,7 @@ type Order struct {
 	Created time.Time
 }
 type Database struct {
+	StoreName                          string `json:",omitempty"`
 	Items                              []Item
 	Orders                             []Order
 	QRPending                          bool
@@ -60,6 +65,7 @@ type App struct {
 	printInFlight                            bool
 }
 type View struct {
+	StoreName                        string
 	Items                            []Item
 	Orders                           []Order
 	URL, Printer, Message, Token     string
@@ -216,9 +222,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	admin := time.Now().Before(a.sessions[token])
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/":
-		render(w, View{Lang: viewLanguage(r), Items: a.db.Items})
+		render(w, View{Lang: viewLanguage(r), Items: a.db.Items, StoreName: a.db.StoreName})
 	case r.Method == "GET" && r.URL.Path == "/placed":
-		render(w, View{Lang: viewLanguage(r), OrderID: r.URL.Query().Get("id")})
+		render(w, View{Lang: viewLanguage(r), StoreName: a.db.StoreName, OrderID: r.URL.Query().Get("id")})
 	case r.Method == "GET" && r.URL.Path == "/admin":
 		if !admin {
 			render(w, View{Lang: viewLanguage(r), Login: true})
@@ -233,7 +239,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			msg = "Waiting for USB printer"
 		}
 		today, overall := sales(a.db.Orders, time.Now())
-		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState(), QCChecks: checksFor(a.db.Provisioning, a.cutPaper)})
+		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, StoreName: a.db.StoreName, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState(), QCChecks: checksFor(a.db.Provisioning, a.cutPaper)})
 	case r.Method == "POST" && r.URL.Path == "/order":
 		table := strings.TrimSpace(r.PostForm.Get("table"))
 		if !clean(table, 8) || strings.Trim(table, "0123456789") != "" {
@@ -257,8 +263,13 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			if n > 0 {
 				line := Line{Name: item.Name, Satang: item.Satang, Quantity: n}
 				if !addOption(&line, item.Choices, r.PostForm.Get(fmt.Sprintf("c%d", i)), true) ||
-					!addOption(&line, item.Extras, r.PostForm.Get(fmt.Sprintf("e%d", i)), false) {
+					!addExtras(&line, item, r.PostForm[fmt.Sprintf("e%d", i)]) {
 					problem(w, r, http.StatusBadRequest, "Choose a valid menu option.")
+					return
+				}
+				line.Note = strings.TrimSpace(r.PostForm.Get(fmt.Sprintf("note%d", i)))
+				if line.Note != "" && !clean(line.Note, 80) {
+					problem(w, r, http.StatusBadRequest, "Enter a note of at most 80 characters on one line.")
 					return
 				}
 				order.Lines = append(order.Lines, line)
@@ -283,6 +294,21 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		before := a.db
 		before.Items = append([]Item(nil), a.db.Items...)
 		switch r.URL.Path {
+		case "/admin/store":
+			name := strings.TrimSpace(r.PostForm.Get("store_name"))
+			if name != "" && !clean(name, 80) {
+				problem(w, r, http.StatusBadRequest, "Enter a store name of at most 80 characters.")
+				return
+			}
+			previous := a.db.StoreName
+			a.db.StoreName = name
+			if err := a.save(); err != nil {
+				a.db.StoreName = previous
+				problem(w, r, http.StatusInternalServerError, "Could not save change")
+				return
+			}
+			http.Redirect(w, r, "/admin", http.StatusSeeOther)
+			return
 		case "/admin/finish-provisioning":
 			a.finishProvisioning(w, r, before)
 			return
@@ -323,7 +349,12 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusBadRequest, "Enter one option per line as name | price.")
 				return
 			}
-			item := Item{Name: name, Satang: p, Active: r.PostForm.Get("active") == "on", Choices: choices, Extras: extras}
+			category := strings.TrimSpace(r.PostForm.Get("category"))
+			if category != "" && !clean(category, 60) {
+				problem(w, r, http.StatusBadRequest, "Enter a category of at most 60 characters.")
+				return
+			}
+			item := Item{Category: category, Name: name, Satang: p, Active: r.PostForm.Get("active") == "on", Choices: choices, Extras: extras}
 			id := r.PostForm.Get("id")
 			if id == "" {
 				if len(a.db.Items) >= 80 {
@@ -337,6 +368,8 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 					problem(w, r, http.StatusBadRequest, "Unknown item.")
 					return
 				}
+				item.ExtraMax = a.db.Items[i].ExtraMax
+				item.ExtraLabel = a.db.Items[i].ExtraLabel
 				a.db.Items[i] = item
 			}
 		default:

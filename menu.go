@@ -106,17 +106,30 @@ func (v View) HasMenu() bool {
 }
 
 var thaiText = map[string]string{
-	"Receipts and QR slips printed correctly":         "พิมพ์ใบออเดอร์และสลิป QR ได้ถูกต้อง",
-	"Provisioning checks":                             "รายการตรวจสอบก่อนส่งมอบ",
-	"Cold boot on shipping power supply and cables":   "เปิดเครื่องจากสถานะปิดด้วยแหล่งจ่ายไฟและสายที่จะส่งมอบ",
-	"LTE and public ordering page work":               "LTE และหน้าสั่งอาหารสาธารณะใช้งานได้",
-	"Maintenance Wi-Fi and admin QR work":             "Wi-Fi สำหรับดูแลเครื่องและ QR เข้าหน้าจัดการใช้งานได้",
-	"Thai order, options and totals verified":         "ตรวจสอบออเดอร์ภาษาไทย ตัวเลือก และยอดรวมแล้ว",
-	"Receipts and QR slips printed and cut correctly": "พิมพ์และตัดใบออเดอร์และสลิป QR ได้ถูกต้อง",
+	"Store name":      "ชื่อร้าน",
+	"Save store name": "บันทึกชื่อร้าน",
+	"Enter a store name of at most 80 characters.": "กรุณาระบุชื่อร้านไม่เกิน 80 ตัวอักษร",
+	"Increase quantity":                            "เพิ่มจำนวน",
+	"Decrease quantity":                            "ลดจำนวน",
+	"Options and special requests":                 "ตัวเลือกและคำขอเพิ่มเติม",
+	"New category":                                 "หมวดใหม่",
+	"Select up to":                                 "เลือกได้สูงสุด",
+	"Category":                                     "หมวดเมนู",
+	"Feedback":                                     "ข้อเสนอแนะ",
+	"Enter a category of at most 60 characters.":   "กรุณาระบุหมวดเมนูไม่เกิน 60 ตัวอักษร",
+	"Special request":                              "คำขอเพิ่มเติม",
+	"Enter a note of at most 80 characters on one line.":                                           "กรุณาระบุคำขอเพิ่มเติมบรรทัดเดียว ไม่เกิน 80 ตัวอักษร",
+	"Receipts and QR slips printed correctly":                                                      "พิมพ์ใบออเดอร์และสลิป QR ได้ถูกต้อง",
+	"Provisioning checks":                                                                          "รายการตรวจสอบก่อนส่งมอบ",
+	"Cold boot on shipping power supply and cables":                                                "เปิดเครื่องจากสถานะปิดด้วยแหล่งจ่ายไฟและสายที่จะส่งมอบ",
+	"LTE and public ordering page work":                                                            "LTE และหน้าสั่งอาหารสาธารณะใช้งานได้",
+	"Maintenance Wi-Fi and admin QR work":                                                          "Wi-Fi สำหรับดูแลเครื่องและ QR เข้าหน้าจัดการใช้งานได้",
+	"Thai order, options and totals verified":                                                      "ตรวจสอบออเดอร์ภาษาไทย ตัวเลือก และยอดรวมแล้ว",
+	"Receipts and QR slips printed and cut correctly":                                              "พิมพ์และตัดใบออเดอร์และสลิป QR ได้ถูกต้อง",
 	"Finishing erases test menu items, orders, and queued slips and signs out all admin sessions.": "เมื่อเสร็จสิ้น ระบบจะลบเมนูทดสอบ ออเดอร์ และสลิปที่รอพิมพ์ และออกจากระบบทุกเซสชัน",
-	"Finish provisioning":                                 "เสร็จสิ้นการเตรียมเครื่อง",
-	"Provisioning is closed or a print is in progress.":   "การเตรียมเครื่องสิ้นสุดแล้ว หรือเครื่องกำลังพิมพ์",
-	"Complete every provisioning check before finishing.": "กรุณาตรวจสอบให้ครบทุกข้อก่อนเสร็จสิ้น",
+	"Finish provisioning":                                                                          "เสร็จสิ้นการเตรียมเครื่อง",
+	"Provisioning is closed or a print is in progress.":                                            "การเตรียมเครื่องสิ้นสุดแล้ว หรือเครื่องกำลังพิมพ์",
+	"Complete every provisioning check before finishing.":                                          "กรุณาตรวจสอบให้ครบทุกข้อก่อนเสร็จสิ้น",
 
 	"A maintenance slip is already queued.": "มีสลิปสำหรับดูแลเครื่องรอพิมพ์อยู่แล้ว",
 	"Sign-in failed. Check your password.":  "เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสผ่าน",
@@ -186,4 +199,54 @@ var thaiText = map[string]string{
 	"Unknown item.":                        "ไม่พบเมนูนี้",
 	"That page could not be found.":        "ไม่พบหน้านี้",
 	"Could not save change":                "บันทึกการเปลี่ยนแปลงไม่สำเร็จ",
+}
+
+type MenuGroup struct {
+	Name  string
+	Items []MenuEntry
+}
+
+type MenuEntry struct {
+	Index int
+	Item  Item
+}
+
+func (v View) MenuGroups() []MenuGroup {
+	var groups []MenuGroup
+	positions := make(map[string]int)
+	for index, item := range v.Items {
+		if !item.Active {
+			continue
+		}
+		position, exists := positions[item.Category]
+		if !exists {
+			position = len(groups)
+			positions[item.Category] = position
+			groups = append(groups, MenuGroup{Name: item.Category})
+		}
+		groups[position].Items = append(groups[position].Items, MenuEntry{Index: index, Item: item})
+	}
+	return groups
+}
+
+func addExtras(line *Line, item Item, selected []string) bool {
+	limit := max(1, item.ExtraMax)
+	if len(selected) > limit {
+		return false
+	}
+	seen := make(map[int]bool)
+	for _, raw := range selected {
+		if raw == "" {
+			if len(selected) == 1 {
+				return true
+			}
+			return false
+		}
+		index, err := strconv.Atoi(raw)
+		if err != nil || seen[index] || !addOption(line, item.Extras, raw, true) {
+			return false
+		}
+		seen[index] = true
+	}
+	return true
 }
