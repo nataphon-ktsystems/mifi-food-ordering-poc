@@ -33,6 +33,7 @@ type Item struct {
 	Satang          int
 	Active          bool
 	Choices, Extras []Option
+	Soup            []Option `json:",omitempty"`
 }
 type Line struct {
 	Name             string
@@ -48,6 +49,7 @@ type Order struct {
 	Created time.Time
 }
 type Database struct {
+	MenuVersion                        string            `json:",omitempty"`
 	TableLinks                         map[string]string `json:",omitempty"`
 	QRTableLink                        string            `json:",omitempty"`
 	StoreName                          string            `json:",omitempty"`
@@ -69,6 +71,7 @@ type App struct {
 	printInFlight                            bool
 }
 type View struct {
+	MenuVersion                      string
 	Table, TableLink                 string
 	StoreName                        string
 	Items                            []Item
@@ -192,7 +195,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 	if r.Method == "POST" {
-		r.Body = http.MaxBytesReader(w, r.Body, 16384)
+		r.Body = http.MaxBytesReader(w, r.Body, 32768)
 		if r.ParseForm() != nil {
 			problem(w, r, http.StatusBadRequest, "Invalid form")
 			return
@@ -237,7 +240,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/":
-		render(w, View{Lang: viewLanguage(r), Items: a.db.Items, Table: lockedTable, TableLink: tableLink, StoreName: a.db.StoreName})
+		render(w, View{Lang: viewLanguage(r), Items: a.db.Items, MenuVersion: a.db.MenuVersion, Table: lockedTable, TableLink: tableLink, StoreName: a.db.StoreName})
 	case r.Method == "GET" && r.URL.Path == "/placed":
 		render(w, View{Lang: viewLanguage(r), StoreName: a.db.StoreName, Table: lockedTable, TableLink: tableLink, OrderID: r.URL.Query().Get("id")})
 	case r.Method == "GET" && r.URL.Path == "/admin":
@@ -256,6 +259,10 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		today, overall := sales(a.db.Orders, time.Now())
 		render(w, View{Lang: viewLanguage(r), Today: today, Overall: overall, Admin: true, Token: token, StoreName: a.db.StoreName, Items: a.db.Items, Orders: recent, URL: a.publicURL, Printer: msg, WiFiSSID: a.wifiSSID, WiFiState: wifiState(), QCChecks: checksFor(a.db.Provisioning, a.cutPaper)})
 	case r.Method == "POST" && r.URL.Path == "/order":
+		if a.db.MenuVersion != "" && r.PostForm.Get("menu_version") != a.db.MenuVersion {
+			problem(w, r, http.StatusConflict, "The menu has changed. Open it again before ordering.")
+			return
+		}
 		table := strings.TrimSpace(r.PostForm.Get("table"))
 		if lockedTable != "" {
 			table = lockedTable
@@ -281,6 +288,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			if n > 0 {
 				line := Line{Name: item.Name, Satang: item.Satang, Quantity: n}
 				if !addOption(&line, item.Choices, r.PostForm.Get(fmt.Sprintf("c%d", i)), true) ||
+					!addOption(&line, item.Soup, r.PostForm.Get(fmt.Sprintf("s%d", i)), true) ||
 					!addExtras(&line, item, r.PostForm[fmt.Sprintf("e%d", i)]) {
 					problem(w, r, http.StatusBadRequest, "Choose a valid menu option.")
 					return
@@ -399,7 +407,8 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			choices, choicesOK := parseChoices(r.PostForm.Get("choices"))
 			extras, extrasOK := parseChoices(r.PostForm.Get("extras"))
-			if !choicesOK || !extrasOK {
+			soup, soupOK := parseChoices(r.PostForm.Get("soup"))
+			if !choicesOK || !extrasOK || !soupOK {
 				problem(w, r, http.StatusBadRequest, "Enter one option per line as name | price.")
 				return
 			}
@@ -408,7 +417,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				problem(w, r, http.StatusBadRequest, "Enter a category of at most 60 characters.")
 				return
 			}
-			item := Item{Category: category, Name: name, Satang: p, Active: r.PostForm.Get("active") == "on", Choices: choices, Extras: extras}
+			item := Item{Category: category, Name: name, Satang: p, Active: r.PostForm.Get("active") == "on", Choices: choices, Extras: extras, Soup: soup}
 			id := r.PostForm.Get("id")
 			if id == "" {
 				if len(a.db.Items) >= 80 {

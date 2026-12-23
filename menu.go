@@ -26,7 +26,7 @@ func parseChoices(raw string) ([]Option, bool) {
 		name, amount, found := strings.Cut(line, "|")
 		name = strings.TrimSpace(name)
 		satang, err := price(strings.TrimSpace(amount))
-		if !found || !clean(name, 40) || err != nil || len(options) >= 8 {
+		if !found || !clean(name, 40) || err != nil || len(options) >= 10 {
 			return nil, false
 		}
 		options = append(options, Option{Name: name, Satang: satang})
@@ -106,6 +106,8 @@ func (v View) HasMenu() bool {
 }
 
 var thaiText = map[string]string{
+	"The menu has changed. Open it again before ordering.": "เมนูมีการเปลี่ยนแปลง กรุณาเปิดเมนูใหม่ก่อนสั่งอาหาร",
+	"Soup style":                                   "น้ำซุป",
 	"Table number (optional)":                      "หมายเลขโต๊ะ (ไม่บังคับ)",
 	"A customer QR slip is already queued.":        "มี QR สั่งอาหารรอพิมพ์อยู่แล้ว",
 	"This table QR is no longer valid.":            "QR สำหรับโต๊ะนี้ใช้ไม่ได้แล้ว",

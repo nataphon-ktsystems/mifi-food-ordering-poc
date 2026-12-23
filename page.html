@@ -34,12 +34,14 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 <label>{{$.T "Item"}} <input name="name" required maxlength="45" value="{{$item.Name}}"></label>
 <label>{{$.T "Price (฿)"}} <input name="price" required inputmode="decimal" value="{{money $item.Satang}}"></label>
 <label>{{$.T "Choices"}} <textarea name="choices" rows="3">{{choices $item.Choices}}</textarea></label>
+<label>{{$.T "Soup style"}} <textarea name="soup" rows="2">{{choices $item.Soup}}</textarea></label>
 <label>{{$.T "Extras"}} <textarea name="extras" rows="2">{{choices $item.Extras}}</textarea></label>
 <label><input type="checkbox" name="active" {{if $item.Active}}checked{{end}}> {{$.T "Available"}}</label><button>{{$.T "Save item"}}</button></form>{{end}}
 <form method="post" action="/admin/menu"><input type="hidden" name="token" value="{{.Token}}">
 <label>{{.T "Category"}} <input name="category" maxlength="60"></label>
 <label>{{.T "New item"}} <input name="name" required maxlength="45"></label><label>{{.T "Price (฿)"}} <input name="price" required inputmode="decimal"></label>
 <label>{{.T "Choices"}} <textarea name="choices" rows="3" placeholder="เส้นหมี่ | 0&#10;เส้นเล็ก | 0"></textarea></label>
+<label>{{.T "Soup style"}} <textarea name="soup" rows="2"></textarea></label>
 <label>{{.T "Extras"}} <textarea name="extras" rows="2" placeholder="พิเศษ | 10"></textarea></label>
 <label><input type="checkbox" name="active" checked> {{.T "Available"}}</label><button>{{.T "Add item"}}</button></form>
 <h2>{{.T "Recent orders"}}</h2>{{range .Orders}}<article><strong>#{{.ID}} · {{$.T "Table"}} {{.Table}}</strong><p>{{$.T .State}}</p>{{range .Lines}}<p>{{.Quantity}} × {{.Name}}{{range .Options}} · {{.}}{{end}}{{with .Note}} · {{$.T "Special request"}}: {{.}}{{end}}</p>{{end}}</article>{{else}}<p>{{.T "No orders yet."}}</p>{{end}}
@@ -47,13 +49,14 @@ textarea{width:100%;max-width:30rem}.language{white-space:nowrap}.menu{display:b
 {{else if .Login}}
 <form method="post" action="/admin/login"><label>{{.T "Password"}} <input id="admin-password" name="password" type="password" autocomplete="current-password" required></label><button>{{.T "Sign in"}}</button></form>
 {{else}}
-{{if .HasMenu}}<form method="post" action="/order{{if .TableLink}}?table_qr={{.TableLink}}{{end}}">{{if .Table}}<p><strong>{{.T "Table"}} {{.Table}}</strong></p>{{else}}<label>{{.T "Table number"}} <input name="table" required maxlength="8" inputmode="numeric"></label>{{end}}
+{{if .HasMenu}}<form method="post" action="/order{{if .TableLink}}?table_qr={{.TableLink}}{{end}}"><input type="hidden" name="menu_version" value="{{.MenuVersion}}">{{if .Table}}<p><strong>{{.T "Table"}} {{.Table}}</strong></p>{{else}}<label>{{.T "Table number"}} <input name="table" required maxlength="8" inputmode="numeric"></label>{{end}}
 {{$groups := .MenuGroups}}
 {{if gt (len $groups) 1}}<nav aria-label="{{.T "Category"}}">{{range $groupID,$group := $groups}}<a style="display:inline-block;margin:.35rem" href="#category-{{$groupID}}">{{or $group.Name ($.T "Menu")}}</a>{{end}}</nav>{{end}}
 {{range $groupID,$group := $groups}}<section id="category-{{$groupID}}">{{if $group.Name}}<h2>{{$group.Name}}</h2>{{else if gt (len $groups) 1}}<h2>{{$.T "Menu"}}</h2>{{end}}
 {{range $group.Items}}{{$id := .Index}}{{$item := .Item}}<section class="menu"><h2>{{$item.Name}} · ฿{{money $item.Satang}}</h2>
 <label>{{$.T "Quantity"}} <input aria-label="{{$.T "Quantity"}} · {{$item.Name}}" type="number" min="0" max="20" name="q{{$id}}" value="0"></label>
 {{with $item.Choices}}<label>{{$.T "Choices"}} <select name="c{{$id}}">{{range $i,$choice := .}}<option value="{{$i}}">{{$choice.Name}}{{if $choice.Satang}} (+฿{{money $choice.Satang}}){{end}}</option>{{end}}</select></label>{{end}}
+{{with $item.Soup}}<label>{{$.T "Soup style"}} <select name="s{{$id}}">{{range $i,$style := .}}<option value="{{$i}}">{{$style.Name}}{{if $style.Satang}} (+฿{{money $style.Satang}}){{end}}</option>{{end}}</select></label>{{end}}
 {{if gt $item.ExtraMax 1}}<fieldset><legend>{{$item.ExtraLabel}} · {{$.T "Select up to"}} {{$item.ExtraMax}}</legend>
 {{range $i,$extra := $item.Extras}}<label><input type="checkbox" name="e{{$id}}" value="{{$i}}"> {{$extra.Name}} (+฿{{money $extra.Satang}})</label>{{end}}
 </fieldset>{{else}}{{with $item.Extras}}<label>{{$.T "Extras"}} <select name="e{{$id}}"><option value="">{{$.T "None"}}</option>{{range $i,$extra := .}}<option value="{{$i}}">{{$extra.Name}}{{if $extra.Satang}} (+฿{{money $extra.Satang}}){{end}}</option>{{end}}</select></label>{{end}}{{end}}
